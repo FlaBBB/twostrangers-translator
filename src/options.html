@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Caption Translator for TwoStrangers</title>
+    <link rel="stylesheet" href="ui.css" />
+  </head>
+  <body class="page">
+    <h1>Caption Translator for TwoStrangers</h1>
+    <p class="muted">A translated caption under each incoming message. The original is never changed, and nothing leaves your device.</p>
+
+    <section id="welcome" class="card hide">
+      <h2>Set up</h2>
+      <ol>
+        <li>Pick the language you read in.</li>
+        <li>Choose when captions appear on their own.</li>
+        <li>Try one translation so the on-device language pack can download.</li>
+      </ol>
+      <div class="row gap">
+        <button id="try" class="primary" type="button">Try a translation</button>
+        <button id="finish" class="ghost" type="button">Finish setup</button>
+      </div>
+      <pre id="tryOut" class="output" aria-live="polite">こんにちは、元気ですか？</pre>
+    </section>
+
+    <h2>Your language</h2>
+    <label class="field">
+      <span>Read captions in</span>
+      <select id="target"></select>
+    </label>
+
+    <h2>Automatic captions</h2>
+    <fieldset class="field">
+      <legend>Captions appear on their own for</legend>
+      <label class="choice"><input type="radio" name="mode" value="always" /> All messages</label>
+      <label class="choice"><input type="radio" name="mode" value="only" /> Only these</label>
+      <label class="choice"><input type="radio" name="mode" value="except" /> All except these</label>
+    </fieldset>
+
+    <div class="field">
+      <span>Add by</span>
+      <div class="seg" id="unit" role="group" aria-label="Add entries by">
+        <button type="button" data-unit="country" aria-pressed="true">Country</button>
+        <button type="button" data-unit="language" aria-pressed="false">Language</button>
+      </div>
+    </div>
+
+    <label class="field">
+      <span>Search</span>
+      <input id="search" type="search" placeholder="Try “Japan”, “日本語”, or “Thai”" />
+    </label>
+    <div class="picker">
+      <select id="pick" size="1" aria-label="Entry to add"></select>
+      <button id="add" class="ghost" type="button">Add</button>
+    </div>
+    <div class="chips" id="chips" aria-live="polite"></div>
+    <p class="muted small" id="modeNote"></p>
+
+    <h2>Manual translator</h2>
+    <div class="card">
+      <label class="field">
+        <span>Text</span>
+        <textarea id="manualText" placeholder="Paste or type anything"></textarea>
+      </label>
+      <div class="row gap">
+        <label class="field">
+          <span>From</span>
+          <select id="manualFrom"></select>
+        </label>
+        <label class="field">
+          <span>To</span>
+          <select id="manualTo"></select>
+        </label>
+        <button id="translate" class="primary" type="button">Translate</button>
+        <button id="copy" class="ghost" type="button">Copy</button>
+      </div>
+      <pre id="manualOut" class="output" aria-live="polite"></pre>
+    </div>
+
+    <h2>About</h2>
+    <p class="muted">
+      Translation runs in Chrome's on-device model. There is no account, no server, and no request carrying your messages.
+      Country and language names come from your browser's own locale data.
+    </p>
+    <p class="muted small">Not affiliated with TwoStrangers.</p>
+
+    <script src="options.js"></script>
+  </body>
+</html>

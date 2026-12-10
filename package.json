@@ -1,0 +1,22 @@
+{
+  "name": "twostrangers-translator",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Translated captions for TwoStrangers chat. On-device, no network.",
+  "scripts": {
+    "build": "bun run build.mjs",
+    "test": "bun run build && bun test test/unit",
+    "test:e2e": "bun run build && bun test/e2e/run.mjs",
+    "test:live": "bun test/e2e/live.mjs",
+    "test:all": "bun run test && bun test/e2e/run.mjs && bun test/e2e/live.mjs",
+    "shot": "bun run build && bun scripts/screenshot.mjs",
+    "zip": "cd dist && zip -qr ../twostrangers-translator.zip ."
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/bun": "^1.4.5",
+    "@types/chrome": "^0.1.32",
+    "typescript": "^5.9.3"
+  }
+}
