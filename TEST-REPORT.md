@@ -19,7 +19,7 @@ Chrome 151 stable ignores `--load-extension`, so extension-loading tests use Pla
 | Suite | Command | Result |
 |---|---|---|
 | Unit | `bun run test` | **47 passed**, 396 assertions |
-| Browser E2E | `bun run test:e2e` | **37 passed** |
+| Browser E2E | `bun run test:e2e` | **41 passed** |
 | Live smoke | `bun run test:live` | **7 passed** |
 
 ### Unit coverage
@@ -34,6 +34,7 @@ Chrome 151 stable ignores `--load-extension`, so extension-loading tests use Pla
 ### E2E coverage (local replica, real extension)
 
 1. `/chat` redirects to the age gate without `ts_age_ok`; the landing CTA sets it and reaches the chat.
+1b. The toolbar mounts outside a chat (landing/gate), shows `No chat`, and its state button is disabled; it enables once the chat mounts.
 2. Toolbar injects; setup is hidden once onboarded; it states the current mode.
 3. Japanese message → caption, country badge, original untouched.
 4. Same-language and emoji-only messages get no caption.
@@ -75,6 +76,7 @@ Chrome 151 stable ignores `--load-extension`, so extension-loading tests use Pla
 | Duplicate language labels | “English · English” in every picker | Single label helper: native name unless it equals the English name |
 | Popup fieldset | Default bordered fieldset with a legend cutting the border | Reset the fieldset, stacked radio rows |
 | Screen clipping | Fixed-position UI cut by element screenshots | Viewport screenshots at the target width |
+| Missing toolbar | The toolbar only mounted when `#thread` existed, so the landing/gate looked broken | Mount on every page; a body observer attaches the chat when it appears; state reads `No chat` and is disabled until then |
 
 ## Not verified
 

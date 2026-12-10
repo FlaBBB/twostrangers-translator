@@ -77,6 +77,13 @@ try {
   await gatePage.goto(`${ORIGIN}/chat`, { waitUntil: "domcontentloaded" });
   await gatePage.waitForTimeout(300);
   check("chat redirects to the age gate", gatePage.url().includes("gate=1"), gatePage.url());
+  await gatePage.locator(".ts-toolbar").waitFor({ timeout: 5000 });
+  check("toolbar mounts outside a chat", (await gatePage.locator(".ts-toolbar").count()) === 1);
+  check("state is disabled without a chat", await gatePage.locator(".ts-toolbar .state").isDisabled());
+  check(
+    "toolbar says no chat",
+    (await gatePage.locator(".ts-toolbar .label").textContent()) === "No chat",
+  );
   await gatePage.close();
 
   await setSettings({
@@ -90,6 +97,7 @@ try {
   check("toolbar injected", (await page.locator(".ts-toolbar").count()) === 1);
   check("setup button hidden once onboarded", !(await page.locator(".ts-toolbar .setup").isVisible()));
   check("toolbar states the mode", (await page.locator(".ts-toolbar .label").textContent()) === "Auto");
+  check("state enables once a chat mounts", !(await page.locator(".ts-toolbar .state").isDisabled()));
 
   // 3. A Japanese message gets a translated caption and a country badge.
   await page.evaluate(() => ts.connect("JP", "Japan"));

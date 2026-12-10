@@ -5,6 +5,7 @@ export type ToolbarState = {
   mode: Override;
   target: string;
   country: string | null;
+  ready: boolean;
   setup: boolean;
   barOpen: boolean;
   error?: string;
@@ -157,15 +158,18 @@ export function createToolbar(handlers: ToolbarHandlers) {
 
   function update(next: ToolbarState) {
     const modeLabel = { auto: "Auto", on: "On", off: "Off" }[next.mode];
-    label.textContent = modeLabel;
-    target.textContent = next.target.toUpperCase();
+    state.disabled = !next.ready;
+    label.textContent = next.ready ? modeLabel : "No chat";
+    target.textContent = next.ready ? next.target.toUpperCase() : "";
     setup.hidden = !next.setup;
     openBar.setAttribute("aria-pressed", String(next.barOpen));
-    dot.className = `dot${next.error ? " err" : next.mode === "off" ? " off" : ""}`;
+    dot.className = `dot${next.error ? " err" : !next.ready || next.mode === "off" ? " off" : ""}`;
     const where = next.country ? ` · ${next.country}` : "";
     state.title = next.error
       ? next.error
-      : `Captions: ${modeLabel}${where}. Click to switch Auto → On → Off.`;
+      : next.ready
+        ? `Captions: ${modeLabel}${where}. Click to switch Auto → On → Off.`
+        : "Open a chat to turn captions on.";
   }
 
   return { host, update };

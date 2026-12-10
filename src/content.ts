@@ -43,6 +43,7 @@ const bar = createBar({
 
 const toolbar = createToolbar({
   onCycle() {
+    if (!chatMounted) return;
     session.override =
       session.override === "auto" ? "on" : session.override === "on" ? "off" : "auto";
     updateToolbar();
@@ -56,11 +57,14 @@ const toolbar = createToolbar({
   },
 });
 
+let chatMounted = false;
+
 function updateToolbar(error?: string) {
   toolbar.update({
     mode: session.override,
     target: settings?.target ?? "en",
     country: session.country,
+    ready: chatMounted,
     setup: !settings?.onboarded,
     barOpen: bar.isOpen(),
     error,
@@ -186,6 +190,16 @@ function handleNode(node: HTMLElement) {
   void handleMessage(node);
 }
 
+function mountChat(): boolean {
+  if (chatMounted) return false;
+  const thread = findThread();
+  if (!thread) return false;
+  chatMounted = true;
+  start(thread);
+  updateToolbar();
+  return true;
+}
+
 function start(thread: HTMLElement) {
   const observer = new MutationObserver((records) => {
     for (const record of records) {
@@ -226,14 +240,22 @@ chrome.storage.onChanged.addListener(() => {
   });
 });
 
+function watchForChat() {
+  if (chatMounted) return;
+  const observer = new MutationObserver(() => {
+    if (mountChat()) observer.disconnect();
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
+}
+
 async function init() {
-  const thread = findThread();
-  if (!thread) return;
   settings = await loadSettings();
 
   document.body.append(toolbar.host, bar.host);
-  updateToolbar();
-  start(thread);
+  if (!mountChat()) {
+    updateToolbar();
+    watchForChat();
+  }
 
   const probe = await engine.availability({ from: "ja", to: settings.target });
   if (probe === "unavailable") {
