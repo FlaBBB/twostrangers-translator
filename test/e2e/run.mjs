@@ -211,6 +211,15 @@ try {
     (await page.evaluate(() => localStorage.getItem("ts:toolbar.pos"))) !== null,
   );
 
+  // 11b. The toolbar collapses to a launcher and remembers it.
+  await page.locator(".ts-toolbar .collapse").click();
+  check("toolbar collapses", !(await page.locator(".ts-toolbar .state").isVisible()));
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.locator(".ts-toolbar").waitFor();
+  check("collapse persists", !(await page.locator(".ts-toolbar .state").isVisible()));
+  await page.locator(".ts-toolbar .collapse").click();
+  check("toolbar expands", await page.locator(".ts-toolbar .state").isVisible());
+
   // 12. Extension pages.
   const extensionId = new URL(sw.url()).host;
   const uiErrors = [];
@@ -233,13 +242,14 @@ try {
     (await options.locator(".tag", { hasText: "Brazil" }).count()) === 1,
   );
 
-  const popup = await context.newPage();
-  popup.on("pageerror", (error) => uiErrors.push(`popup: ${error}`));
-  await popup.goto(`chrome-extension://${extensionId}/popup.html`);
-  await popup.waitForFunction(() => document.querySelectorAll("#target option").length > 0);
-  check("popup lists 39 languages", (await popup.locator("#target option").count()) === 39);
-  check("popup has three modes", (await popup.locator("input[name=mode]").count()) === 3);
-  check("extension pages have no errors", uiErrors.length === 0, uiErrors.join(" | "));
+  await options.locator("#showToolbar").uncheck();
+  await page.locator(".ts-toolbar").waitFor({ state: "detached", timeout: 4000 });
+  check("settings hides the toolbar", (await page.locator(".ts-toolbar").count()) === 0);
+  await options.locator("#showToolbar").check();
+  await page.locator(".ts-toolbar").waitFor({ timeout: 4000 });
+  check("settings restores the toolbar", (await page.locator(".ts-toolbar").count()) === 1);
+
+  check("options has no errors", uiErrors.length === 0, uiErrors.join(" | "));
 
   check("no console errors", errors.length === 0, errors.join(" | "));
 } catch (error) {

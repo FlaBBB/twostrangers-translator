@@ -26,6 +26,8 @@ const ICONS = {
     '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h9M18 8h1M5 16h3M12 16h7"/><circle cx="16" cy="8" r="2"/><circle cx="10" cy="16" r="2"/></svg>',
   grip:
     '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6" cy="4" r="1"/><circle cx="10" cy="4" r="1"/><circle cx="6" cy="8" r="1"/><circle cx="10" cy="8" r="1"/><circle cx="6" cy="12" r="1"/><circle cx="10" cy="12" r="1"/></svg>',
+  collapse:
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
 };
 
 const STYLE = `
@@ -34,7 +36,7 @@ const STYLE = `
   position: fixed;
   right: 18px;
   bottom: 96px;
-  z-index: 2147483646;
+  z-index: 2147483647;
   --ink: #221b13;
   --paper: #fffdf8;
   --muted: #6e6255;
@@ -90,6 +92,15 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   font-weight: 600; font-size: 11px; letter-spacing: 0.01em;
 }
 .setup[hidden] { display: none !important; }
+.collapse { color: var(--muted); }
+.collapse:hover { color: var(--ink); }
+.bar[data-collapsed="1"] { padding: 3px; border-radius: 50%; }
+.bar[data-collapsed="1"] .grip,
+.bar[data-collapsed="1"] .state,
+.bar[data-collapsed="1"] .icon:not(.collapse),
+.bar[data-collapsed="1"] .setup { display: none; }
+.bar[data-collapsed="1"] .collapse { color: var(--ink); }
+.bar[data-collapsed="1"] .collapse svg { transform: rotate(180deg); }
 [data-dragging="1"] { cursor: grabbing; }
 @media (prefers-reduced-motion: no-preference) {
   .state, .icon, .setup { transition: background 140ms ease-out, transform 140ms ease-out; }
@@ -145,7 +156,12 @@ export function createToolbar(handlers: ToolbarHandlers) {
   setup.textContent = "Set up";
   setup.hidden = true;
 
-  bar.append(grip, state, openBar, settings, setup);
+  const collapse = document.createElement("button");
+  collapse.className = "icon collapse";
+  collapse.type = "button";
+  collapse.innerHTML = ICONS.collapse;
+
+  bar.append(grip, state, openBar, settings, setup, collapse);
   root.append(style, bar);
   host.append();
 
@@ -155,6 +171,33 @@ export function createToolbar(handlers: ToolbarHandlers) {
   setup.addEventListener("click", handlers.onOpenSettings);
 
   makeDraggable(host, grip, "ts:toolbar.pos");
+  makeDraggable(host, collapse, "ts:toolbar.pos");
+
+  let collapsed = false;
+  try {
+    collapsed = localStorage.getItem("ts:toolbar.collapsed") === "1";
+  } catch {
+    /* ignore */
+  }
+
+  function applyCollapsed() {
+    bar.dataset.collapsed = collapsed ? "1" : "0";
+    collapse.title = collapsed ? "Show toolbar" : "Hide toolbar";
+    collapse.setAttribute("aria-label", collapsed ? "Show toolbar" : "Hide toolbar");
+    collapse.setAttribute("aria-expanded", String(!collapsed));
+  }
+
+  collapse.addEventListener("click", () => {
+    collapsed = !collapsed;
+    try {
+      localStorage.setItem("ts:toolbar.collapsed", collapsed ? "1" : "0");
+    } catch {
+      /* ignore */
+    }
+    applyCollapsed();
+  });
+
+  applyCollapsed();
 
   function update(next: ToolbarState) {
     const modeLabel = { auto: "Auto", on: "On", off: "Off" }[next.mode];

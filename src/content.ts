@@ -232,9 +232,19 @@ chrome.runtime.onMessage.addListener((message: unknown, _sender, reply) => {
   return false;
 });
 
+function syncToolbar() {
+  const attached = toolbar.host.isConnected;
+  if (settings.showToolbar && !attached && document.body) {
+    document.body.append(toolbar.host);
+  } else if (!settings.showToolbar && attached) {
+    toolbar.host.remove();
+  }
+}
+
 chrome.storage.onChanged.addListener(() => {
   void loadSettings().then((next) => {
     settings = next;
+    syncToolbar();
     bar.update(true);
     updateToolbar();
   });
@@ -251,7 +261,8 @@ function watchForChat() {
 async function init() {
   settings = await loadSettings();
 
-  document.body.append(toolbar.host, bar.host);
+  document.body.append(bar.host);
+  syncToolbar();
   if (!mountChat()) {
     updateToolbar();
     watchForChat();

@@ -4,19 +4,28 @@
   "version": "0.1.0",
   "description": "Adds a translated caption under each incoming TwoStrangers message. Runs on-device: no accounts, no network, no logs.",
   "minimum_chrome_version": "138",
-  "permissions": ["storage"],
-  "host_permissions": ["https://twostrangers.pages.dev/*"],
-  "background": { "service_worker": "background.js" },
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://twostrangers.pages.dev/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
   "content_scripts": [
     {
-      "matches": ["https://twostrangers.pages.dev/*"],
-      "js": ["content.js"],
+      "matches": [
+        "https://twostrangers.pages.dev/*"
+      ],
+      "js": [
+        "content.js"
+      ],
       "run_at": "document_idle"
     }
   ],
   "action": {
-    "default_title": "Caption Translator for TwoStrangers",
-    "default_popup": "popup.html",
+    "default_title": "Caption Translator settings",
     "default_icon": {
       "16": "icons/icon-16.png",
       "32": "icons/icon-32.png",
@@ -24,7 +33,10 @@
       "128": "icons/icon-128.png"
     }
   },
-  "options_ui": { "page": "options.html", "open_in_tab": true },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
   "icons": {
     "16": "icons/icon-16.png",
     "32": "icons/icon-32.png",

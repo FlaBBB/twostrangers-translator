@@ -6,7 +6,7 @@ await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
 
 const result = await Bun.build({
-  entrypoints: ["src/content.ts", "src/background.ts", "src/popup.ts", "src/options.ts"],
+  entrypoints: ["src/content.ts", "src/background.ts", "src/options.ts"],
   outdir: out,
   target: "browser",
   format: "iife",
@@ -27,7 +27,7 @@ if (dev) {
 }
 await writeFile(`${out}/manifest.json`, `${JSON.stringify(manifest, null, 2)}\n`);
 
-for (const file of ["src/popup.html", "src/options.html", "src/ui.css"]) {
+for (const file of ["src/options.html", "src/ui.css"]) {
   await cp(file, `${out}/${file.split("/").pop()}`);
 }
 await cp("src/icons", `${out}/icons`, { recursive: true });

@@ -232,6 +232,13 @@ async function init() {
     settings = { ...settings, target: targetSelect.value };
     persist();
   });
+  const showToolbar = byId<HTMLInputElement>("showToolbar");
+  showToolbar.checked = settings.showToolbar;
+  showToolbar.addEventListener("change", () => {
+    settings = { ...settings, showToolbar: showToolbar.checked };
+    persist();
+  });
+
   for (const input of modeInputs) {
     input.addEventListener("change", () => {
       if (input.checked) setMode(input.value as Settings["autoTranslate"]["mode"]);

@@ -18,8 +18,8 @@ Chrome 151 stable ignores `--load-extension`, so extension-loading tests use Pla
 
 | Suite | Command | Result |
 |---|---|---|
-| Unit | `bun run test` | **47 passed**, 396 assertions |
-| Browser E2E | `bun run test:e2e` | **41 passed** |
+| Unit | `bun run test` | **48 passed** |
+| Browser E2E | `bun run test:e2e` | **44 passed** |
 | Live smoke | `bun run test:live` | **7 passed** |
 
 ### Unit coverage
@@ -29,7 +29,7 @@ Chrome 151 stable ignores `--load-extension`, so extension-loading tests use Pla
 - `mask`: URLs, emails, handles, inline code, multiple spans, dropped and duplicated sentinels fail closed.
 - `languages`: 39 entries, every entry has names and ISO countries, `baseLang`/`sameLang`/`replyTargetFor`.
 - `session`: flag-emoji country parsing, match and peer-left notes, fresh session state.
-- `dist`: MV3, `minimum_chrome_version >= 138`, permissions exactly `storage`, one host, every referenced file exists, no `fetch`/`XHR`/`WebSocket`/`sendBeacon`, no `eval`/`Function`/dynamic `import`, bundle under 200 KB.
+- `dist`: MV3, no `action.default_popup` and `openOptionsPage` in the worker, `minimum_chrome_version >= 138`, permissions exactly `storage`, one host, every referenced file exists, no `fetch`/`XHR`/`WebSocket`/`sendBeacon`, no `eval`/`Function`/dynamic `import`, bundle under 200 KB.
 
 ### E2E coverage (local replica, real extension)
 
@@ -45,9 +45,10 @@ Chrome 151 stable ignores `--load-extension`, so extension-loading tests use Pla
 9. Unsupported language shows `!`, never a caption; own messages are never captioned.
 10. Translation bar defaults to my language → the stranger's, translates, and inserts into the composer.
 11. The toolbar drags and remembers its position (`ts:toolbar.pos`).
+11b. The toolbar collapses to a launcher, stays collapsed after a reload, and expands again.
+11c. The settings switch hides the toolbar live and restores it.
 12. Options: no Add button, no manual translator; a language adds its countries as tags; a tag removes with `×`; a single country can be added; 39 languages in the picker.
-13. Popup: 39 target languages, three modes.
-14. No console errors across the run.
+13. No console errors across the run.
 
 ### Live coverage
 
@@ -77,6 +78,9 @@ Chrome 151 stable ignores `--load-extension`, so extension-loading tests use Pla
 | Popup fieldset | Default bordered fieldset with a legend cutting the border | Reset the fieldset, stacked radio rows |
 | Screen clipping | Fixed-position UI cut by element screenshots | Viewport screenshots at the target width |
 | Missing toolbar | The toolbar only mounted when `#thread` existed, so the landing/gate looked broken | Mount on every page; a body observer attaches the chat when it appears; state reads `No chat` and is disabled until then |
+| Overlapping tools | The open bar sat above the toolbar and swallowed its clicks | Toolbar z-index above the bar; the closed bar is `display:none` |
+| Invisible launcher | The collapse rule hid every `.icon`, including the collapse button itself | Exclude `.collapse` from the hide rule |
+| Redundant popup | The action popup duplicated the toolbar and added a click | Removed the popup; the icon opens settings |
 
 ## Not verified
 

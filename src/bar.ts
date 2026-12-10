@@ -16,7 +16,7 @@ const STYLE = `
   position: fixed;
   right: 18px;
   bottom: 148px;
-  z-index: 2147483647;
+  z-index: 2147483646;
   --ink: #221b13;
   --paper: #fffdf8;
   --surface: #ffffff;
@@ -210,6 +210,8 @@ export function createBar(options: BarOptions) {
     }
   }
 
+  host.style.display = "none";
+
   const stored = (() => {
     try {
       return JSON.parse(localStorage.getItem("ts:bar.langs") ?? "null") as BarDefaults | null;
@@ -269,6 +271,7 @@ export function createBar(options: BarOptions) {
 
   function show() {
     open = true;
+    host.style.display = "block";
     panel.classList.add("open");
     applyDefaults(true);
     hint.textContent = "Esc to close";
@@ -278,6 +281,7 @@ export function createBar(options: BarOptions) {
   function hide() {
     open = false;
     panel.classList.remove("open");
+    host.style.display = "none";
   }
 
   close.addEventListener("click", hide);

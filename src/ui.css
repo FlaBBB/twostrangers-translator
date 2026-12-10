@@ -256,3 +256,6 @@ fieldset > legend { padding: 0; }
 
 .popup-links { display: flex; gap: 16px; margin-top: 4px; }
 .popup-links a { font-size: 12.5px; }
+
+.check { display: flex; align-items: center; gap: 9px; font-size: 13px; cursor: pointer; width: fit-content; }
+.check input { accent-color: var(--accent); width: 15px; height: 15px; margin: 0; }

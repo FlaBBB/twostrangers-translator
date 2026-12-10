@@ -5,6 +5,7 @@ export type Settings = {
   version: 3;
   target: string;
   autoTranslate: AutoConfig;
+  showToolbar: boolean;
   onboarded: boolean;
 };
 
@@ -18,6 +19,7 @@ export const DEFAULTS: Settings = {
   version: 3,
   target: "en",
   autoTranslate: { mode: "always", countries: [] },
+  showToolbar: true,
   onboarded: false,
 };
 
@@ -63,6 +65,7 @@ export async function loadSettings(): Promise<Settings> {
     version: 3,
     target,
     autoTranslate: normalizeAuto(stored.autoTranslate),
+    showToolbar: stored.showToolbar !== false,
     onboarded: stored.onboarded === true,
   };
 }

@@ -51,13 +51,6 @@ await page.waitForTimeout(600);
 await page.screenshot({ path: "docs/chat.png" });
 
 const extensionId = new URL(sw.url()).host;
-const popup = await context.newPage();
-await popup.setViewportSize({ width: 360, height: 520 });
-await popup.goto(`chrome-extension://${extensionId}/popup.html`);
-await popup.waitForFunction(() => document.querySelectorAll("#target option").length > 0);
-await popup.waitForTimeout(300);
-await popup.screenshot({ path: "docs/popup.png", fullPage: true });
-
 const options = await context.newPage();
 await options.setViewportSize({ width: 820, height: 1000 });
 await options.goto(`chrome-extension://${extensionId}/options.html?welcome=1`);
@@ -70,4 +63,4 @@ await options.screenshot({ path: "docs/options.png", fullPage: true });
 
 await context.close();
 await rm(dir, { recursive: true, force: true });
-console.log("wrote docs/chat.png, docs/popup.png, docs/options.png");
+console.log("wrote docs/chat.png, docs/options.png");

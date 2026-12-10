@@ -22,10 +22,15 @@ describe("shipped manifest", () => {
     expect(manifest.content_scripts[0].js).toEqual(["content.js"]);
   });
 
+  test("the icon opens settings instead of a popup", () => {
+    expect(manifest.action.default_popup).toBeUndefined();
+    const background = readFileSync(join(DIST, "background.js"), "utf8");
+    expect(background.includes("openOptionsPage")).toBe(true);
+  });
+
   test("every referenced file exists", () => {
     const referenced = [
       manifest.background.service_worker,
-      manifest.action.default_popup,
       manifest.options_ui.page,
       ...Object.values(manifest.icons),
       ...manifest.content_scripts[0].js,
