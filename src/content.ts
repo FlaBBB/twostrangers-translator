@@ -1,14 +1,14 @@
-import { findInput, findThread } from "./adapter";
+import { bubbleOf, findInput, findThread, sideOf } from "./adapter";
 import { createAffordance } from "./affordance";
-import { bubbleOf, sideOf } from "./adapter";
+import { createBar } from "./bar";
 import { badgeFor, createCaption } from "./caption";
 import { createEngine, type Pair } from "./engine";
 import { decide } from "./gate";
-import { LANGUAGES, baseLang } from "./languages";
+import { LANGUAGES, baseLang, replyTargetFor } from "./languages";
 import { hasLetters, mask, unmask } from "./mask";
-import { createPill } from "./pill";
 import { countryFromText, createSession, isMatchNote, isPeerLeftNote, type Session } from "./session";
 import { loadSettings, type Settings } from "./settings";
+import { createToolbar } from "./toolbar";
 
 const MARK = "data-ts-done";
 const cache = new Map<string, string>();
@@ -23,22 +23,46 @@ const engine = createEngine();
 let settings: Settings;
 let session: Session = createSession();
 
-const pill = createPill({
-  onCycle() {
-    session.override = session.override === "auto" ? "on" : session.override === "on" ? "off" : "auto";
-    updatePill();
+const bar = createBar({
+  engine,
+  getDefaults: () => ({
+    from: settings?.target ?? "en",
+    to: replyTargetFor(
+      session.country,
+      session.peerLang ?? (settings?.target === "en" ? "ja" : "en"),
+    ),
+  }),
+  onInsert(text) {
+    const input = findInput();
+    if (!input) return;
+    input.value = text;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.focus();
   },
-  onSetup() {
+});
+
+const toolbar = createToolbar({
+  onCycle() {
+    session.override =
+      session.override === "auto" ? "on" : session.override === "on" ? "off" : "auto";
+    updateToolbar();
+  },
+  onToggleBar() {
+    bar.toggle();
+    updateToolbar();
+  },
+  onOpenSettings() {
     chrome.runtime.openOptionsPage().catch(() => undefined);
   },
 });
 
-function updatePill(error?: string) {
-  pill.update({
+function updateToolbar(error?: string) {
+  toolbar.update({
     mode: session.override,
     target: settings?.target ?? "en",
     country: session.country,
     setup: !settings?.onboarded,
+    barOpen: bar.isOpen(),
     error,
   });
 }
@@ -46,7 +70,8 @@ function updatePill(error?: string) {
 function resetSession(country: string | null = null) {
   session = createSession();
   session.country = country;
-  updatePill();
+  bar.update(true);
+  updateToolbar();
 }
 
 function attachCaption(bubble: HTMLElement, badge: string) {
@@ -66,7 +91,11 @@ async function translateInto(
   const key = `${pair.from}>${pair.to}:${text}`;
   const caption = attachCaption(
     bubble,
-    forced ? "•" : country && badgeFor({ translate: true, reason: "auto" }, lang, country) === country ? country : lang.toUpperCase(),
+    forced
+      ? "•"
+      : country && badgeFor({ translate: true, reason: "auto" }, lang, country) === country
+        ? country
+        : lang.toUpperCase(),
   );
   caption.setText("translating…", "loading");
 
@@ -88,7 +117,7 @@ async function translateInto(
     if (caption.host.isConnected) caption.setText(restored.text, "done");
   } catch {
     if (caption.host.isConnected) {
-      caption.setText("translation failed", "error", "Tap the message again after the language pack finishes downloading");
+      caption.setText("translation failed", "error", "Try again once the language pack has downloaded");
     }
   }
 }
@@ -104,13 +133,18 @@ async function handleMessage(row: HTMLElement, force = false) {
   const lang = detection?.lang ?? null;
   const supported = !!lang && !!pairFor(lang, settings.target);
   const decision = decide({
-    policy: settings.autoTranslate,
+    config: settings.autoTranslate,
     override: force ? "on" : session.override,
     lang,
     target: settings.target,
     country: session.country,
     supported,
   });
+
+  if (lang && detection && detection.conf >= 0.6 && session.peerLang !== lang) {
+    session.peerLang = lang;
+    bar.update();
+  }
 
   if (!decision.translate) {
     if (decision.reason === "not-auto" || decision.reason === "override-off") {
@@ -135,12 +169,11 @@ async function handleMessage(row: HTMLElement, force = false) {
 function handleSystemNote(node: HTMLElement) {
   const text = node.textContent ?? "";
   if (isPeerLeftNote(text)) {
-    updatePill();
+    updateToolbar();
     return;
   }
   if (!isMatchNote(text)) return;
-  const country = countryFromText(text);
-  resetSession(country);
+  resetSession(countryFromText(text));
 }
 
 function handleNode(node: HTMLElement) {
@@ -159,17 +192,13 @@ function start(thread: HTMLElement) {
       for (const added of record.addedNodes) {
         if (added instanceof HTMLElement) handleNode(added);
       }
-      for (const removed of record.removedNodes) {
-        if (removed instanceof HTMLElement && removed.classList.contains("msg")) {
-          // Session ended or the site cleared the thread; state is reset by the next match note.
-        }
-      }
     }
   });
   observer.observe(thread, { childList: true, subtree: false });
 
-  const next = document.querySelector<HTMLElement>("#nextBtn");
-  next?.addEventListener("click", () => resetSession(), { capture: true });
+  document
+    .querySelector<HTMLElement>("#nextBtn")
+    ?.addEventListener("click", () => resetSession(), { capture: true });
 
   document.querySelectorAll<HTMLElement>(".msg.them").forEach((row) => void handleMessage(row));
 }
@@ -182,7 +211,7 @@ chrome.runtime.onMessage.addListener((message: unknown, _sender, reply) => {
   }
   if (msg?.type === "ts:override" && typeof msg.value === "string") {
     session.override = msg.value === "on" || msg.value === "off" ? msg.value : "auto";
-    updatePill();
+    updateToolbar();
     reply({ ok: true });
     return true;
   }
@@ -192,7 +221,8 @@ chrome.runtime.onMessage.addListener((message: unknown, _sender, reply) => {
 chrome.storage.onChanged.addListener(() => {
   void loadSettings().then((next) => {
     settings = next;
-    updatePill();
+    bar.update(true);
+    updateToolbar();
   });
 });
 
@@ -200,13 +230,14 @@ async function init() {
   const thread = findThread();
   if (!thread) return;
   settings = await loadSettings();
-  document.body.append(pill.host);
-  updatePill();
+
+  document.body.append(toolbar.host, bar.host);
+  updateToolbar();
   start(thread);
-  void findInput(); // composer presence is part of the canary; no behaviour yet
+
   const probe = await engine.availability({ from: "ja", to: settings.target });
   if (probe === "unavailable") {
-    updatePill("This browser has no on-device translator. Chrome 138+ on desktop is required.");
+    updateToolbar("This browser has no on-device translator. Chrome 138+ on desktop is required.");
   }
 }
 

@@ -1,40 +1,86 @@
-import type { AutoPolicy } from "./gate";
-import { SUPPORTED } from "./languages";
+import type { AutoConfig, AutoMode } from "./gate";
+import { LANGUAGES, SUPPORTED } from "./languages";
 
 export type Settings = {
-  version: 1;
+  version: 3;
   target: string;
-  autoTranslate: AutoPolicy;
+  autoTranslate: AutoConfig;
   onboarded: boolean;
 };
 
 export function defaultTarget(): string {
   const base = (navigator.language || "en").split("-")[0]!.toLowerCase();
   if (SUPPORTED.has(base)) return base;
-  if (base === "zh") return "zh";
   return "en";
 }
 
 export const DEFAULTS: Settings = {
-  version: 1,
+  version: 3,
   target: "en",
-  autoTranslate: { mode: "always", entries: [] },
+  autoTranslate: { mode: "always", countries: [] },
   onboarded: false,
 };
 
-export async function loadSettings(): Promise<Settings> {
-  const stored = (await chrome.storage.sync.get(DEFAULTS)) as Partial<Settings>;
+type LegacyEntry = { v?: string; u?: string };
+type Stored = Partial<Settings> & {
+  autoTranslate?: Partial<AutoConfig> & {
+    languages?: string[];
+    entries?: LegacyEntry[];
+  };
+};
+
+/** v1 entries and v2 language packages both expand into the same country list. */
+function normalizeAuto(stored: Stored["autoTranslate"]): AutoConfig {
+  const mode: AutoMode =
+    stored?.mode === "only" || stored?.mode === "except" ? stored.mode : "always";
+  const countries = new Set<string>();
+
+  for (const code of stored?.countries ?? []) {
+    if (typeof code === "string") countries.add(code.toUpperCase());
+  }
+  for (const code of stored?.languages ?? []) {
+    for (const country of LANGUAGES[code]?.countries ?? []) countries.add(country);
+  }
+  for (const entry of stored?.entries ?? []) {
+    if (!entry?.v) continue;
+    if (entry.u === "language") {
+      for (const country of LANGUAGES[entry.v]?.countries ?? []) countries.add(country);
+    } else {
+      countries.add(entry.v.toUpperCase());
+    }
+  }
+
   return {
-    ...DEFAULTS,
-    ...stored,
-    target: stored.target && SUPPORTED.has(stored.target) ? stored.target : defaultTarget(),
-    autoTranslate: {
-      mode: stored.autoTranslate?.mode ?? DEFAULTS.autoTranslate.mode,
-      entries: Array.isArray(stored.autoTranslate?.entries) ? stored.autoTranslate.entries : [],
-    },
+    mode,
+    countries: [...countries].filter((code) => /^[A-Z]{2}$/.test(code)),
   };
 }
 
+export async function loadSettings(): Promise<Settings> {
+  const stored = (await chrome.storage.sync.get(DEFAULTS)) as Stored;
+  const target = stored.target && SUPPORTED.has(stored.target) ? stored.target : defaultTarget();
+  return {
+    version: 3,
+    target,
+    autoTranslate: normalizeAuto(stored.autoTranslate),
+    onboarded: stored.onboarded === true,
+  };
+}
+
+/** Writes a fully-formed settings object without a read-modify-write race. */
+export async function writeSettings(next: Settings): Promise<void> {
+  await chrome.storage.sync.set(next);
+}
+
 export async function saveSettings(patch: Partial<Settings>): Promise<void> {
-  await chrome.storage.sync.set(patch);
+  const current = await loadSettings();
+  const next: Settings = {
+    ...current,
+    ...patch,
+    version: 3,
+    autoTranslate: patch.autoTranslate
+      ? normalizeAuto(patch.autoTranslate)
+      : current.autoTranslate,
+  };
+  await chrome.storage.sync.set(next);
 }

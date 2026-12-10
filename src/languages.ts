@@ -84,6 +84,10 @@ export function countryName(country: string, locale = "en"): string {
   }
 }
 
+export function countriesForLanguage(code: string): string[] {
+  return LANGUAGES[code]?.countries ?? [];
+}
+
 export function langsForCountry(country: string): string[] {
   const c = country.toUpperCase();
   return Object.entries(LANGUAGES)
@@ -93,11 +97,15 @@ export function langsForCountry(country: string): string[] {
 
 /** Default reply target for a session: the country's main language, when unambiguous. */
 export function replyTargetFor(country: string | null, fallback: string): string {
-  if (!country) return fallback;
+  const safe = SUPPORTED.has(fallback) ? fallback : "en";
+  if (!country) return safe;
   const langs = langsForCountry(country);
-  return langs.length === 1 ? langs[0]! : (langs.find((l) => SUPPORTED.has(l)) ?? fallback);
+  return langs.length === 1 ? langs[0]! : (langs.find((l) => SUPPORTED.has(l)) ?? safe);
 }
 
+const labelOf = (m: { native: string; en: string }) =>
+  m.native === m.en ? m.en : `${m.native} · ${m.en}`;
+
 export const TARGETS: { code: string; label: string }[] = Object.entries(LANGUAGES)
-  .map(([code, m]) => ({ code, label: `${m.native} · ${m.en}` }))
+  .map(([code, m]) => ({ code, label: labelOf(m) }))
   .sort((a, b) => a.label.localeCompare(b.label));

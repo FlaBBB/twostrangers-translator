@@ -6,7 +6,8 @@ import { join, resolve } from "node:path";
 
 const ORIGIN = "https://twostrangers.pages.dev";
 const EXT = resolve("dist");
-const html = await readFile("test/e2e/mock.html", "utf8");
+const indexHtml = await readFile("test/site/index.html", "utf8");
+const chatHtml = await readFile("test/site/chat.html", "utf8");
 await mkdir("docs", { recursive: true });
 
 const dir = await mkdtemp(join(tmpdir(), "ts-shot-"));
@@ -16,25 +17,30 @@ const context = await chromium.launchPersistentContext(dir, {
   viewport: { width: 640, height: 720 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`],
 });
-await context.route(`${ORIGIN}/**`, (route) =>
-  route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: html }),
-);
+await context.route(`${ORIGIN}/**`, (route) => {
+  const path = new URL(route.request().url()).pathname;
+  route.fulfill({
+    status: 200,
+    contentType: "text/html; charset=utf-8",
+    body: path.startsWith("/chat") ? chatHtml : indexHtml,
+  });
+});
 
 let sw = context.serviceWorkers()[0];
 if (!sw) sw = await context.waitForEvent("serviceworker");
 await sw.evaluate(async () => {
   await chrome.storage.sync.set({
     target: "en",
-    autoTranslate: { mode: "always", entries: [] },
+    autoTranslate: { mode: "always", languages: [], countries: [] },
     onboarded: true,
   });
 });
 
 const page = await context.newPage();
-await page.goto(`${ORIGIN}/chat`, { waitUntil: "domcontentloaded" });
-await page.reload({ waitUntil: "domcontentloaded" });
-await page.locator(".ts-pill").waitFor();
-await page.waitForFunction(() => document.querySelector(".ts-pill").shadowRoot.querySelector(".setup").hidden === true, { timeout: 5000 });
+await page.goto(`${ORIGIN}/`, { waitUntil: "domcontentloaded" });
+await Promise.all([page.waitForURL("**/chat"), page.click("#start")]);
+await page.locator(".ts-toolbar").waitFor();
+await page.waitForFunction(() => document.querySelector(".ts-toolbar").shadowRoot.querySelector(".setup").hidden === true, { timeout: 5000 });
 await page.evaluate(() => {
   ts.connect("JP", "Japan");
   ts.them("こんにちは");
@@ -55,7 +61,10 @@ await popup.screenshot({ path: "docs/popup.png", fullPage: true });
 const options = await context.newPage();
 await options.setViewportSize({ width: 820, height: 1000 });
 await options.goto(`chrome-extension://${extensionId}/options.html?welcome=1`);
-await options.waitForFunction(() => document.querySelectorAll("#target option").length > 0);
+await options.locator('input[name=mode][value="only"]').check();
+await options.locator("#rulePick").waitFor();
+await options.locator("#rulePick").selectOption("lang:en");
+await options.locator("#rulePick").selectOption("country:BR");
 await options.waitForTimeout(300);
 await options.screenshot({ path: "docs/options.png", fullPage: true });
 

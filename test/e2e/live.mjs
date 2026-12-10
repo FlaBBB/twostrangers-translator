@@ -65,7 +65,7 @@ async function probeExtension() {
     check("live page loaded", (response?.status() ?? 0) === 200 || challenged, `status ${response?.status()} title ${title}`);
     check("no Cloudflare challenge", !challenged, title);
     check("chat thread found", (await page.locator("#thread").count()) === 1);
-    check("extension injected the pill", (await page.locator(".ts-pill").count()) === 1);
+    check("extension injected the toolbar", (await page.locator(".ts-toolbar").count()) === 1);
     check("no page errors on the live site", errors.length === 0, errors.join(" | "));
   } finally {
     await context.close();

@@ -1,6 +1,6 @@
 # Test report
 
-Date: 2026-12-10. Build: `dist/` from `bun run build`.
+Date: 2026-12-11. Build: `dist/` from `bun run build`.
 
 ## Environment
 
@@ -18,62 +18,63 @@ Chrome 151 stable ignores `--load-extension`, so extension-loading tests use Pla
 
 | Suite | Command | Result |
 |---|---|---|
-| Unit | `bun run test` | **42 passed**, 385 assertions |
-| Browser E2E | `bun run test:e2e` | **26 passed** |
+| Unit | `bun run test` | **47 passed**, 396 assertions |
+| Browser E2E | `bun run test:e2e` | **37 passed** |
 | Live smoke | `bun run test:live` | **7 passed** |
 
 ### Unit coverage
 
-- `gate`: `always` / `only` / `except`, empty lists, case-insensitive countries, zh variants, override in both directions, same-language vs unsupported ordering.
+- `gate`: country matching, case folding, unknown country, `always` / `only` / `except`, empty lists, override in both directions, same-language vs unsupported ordering, zh variants.
+- `gate` + `languages`: a language expands to its main countries (English → US/GB/AU/CA/NZ, not JP; Japanese → JP only; unknown → none).
 - `mask`: URLs, emails, handles, inline code, multiple spans, dropped and duplicated sentinels fail closed.
 - `languages`: 39 entries, every entry has names and ISO countries, `baseLang`/`sameLang`/`replyTargetFor`.
 - `session`: flag-emoji country parsing, match and peer-left notes, fresh session state.
 - `dist`: MV3, `minimum_chrome_version >= 138`, permissions exactly `storage`, one host, every referenced file exists, no `fetch`/`XHR`/`WebSocket`/`sendBeacon`, no `eval`/`Function`/dynamic `import`, bundle under 200 KB.
 
-### E2E coverage (mock chat page, real extension)
+### E2E coverage (local replica, real extension)
 
-1. Caption appears for Japanese; badge shows the country.
-2. Original bubble text is unchanged.
-3. Same-language message gets no caption.
-4. Emoji-only message gets no caption.
-5. URL survives translation intact.
-6. Caption carries `dir="auto"`.
-7. Caption is not selectable, so copying a message cannot pick it up.
-8. `only ja` blocks Korean automatically and offers `+`.
-9. `+` translates one message without changing session state.
-10. `except JP` suppresses captions for a JP match.
-11. Pill override (`Auto → On`) forces captions.
-12. `Next` resets the override and the policy applies again.
-13. Unsupported language: no caption, `!` marker.
-14. Own messages are never captioned.
-15. No console errors.
-16. Popup and options boot, list 39 languages, show the setup card and manual tool.
-17. Onboarded users do not see `Finish setup`.
+1. `/chat` redirects to the age gate without `ts_age_ok`; the landing CTA sets it and reaches the chat.
+2. Toolbar injects; setup is hidden once onboarded; it states the current mode.
+3. Japanese message → caption, country badge, original untouched.
+4. Same-language and emoji-only messages get no caption.
+5. URLs survive translation; captions carry `dir="auto"`; captions are not selectable.
+6. `only JP` blocks a Korean connection; the `+` action translates one message without changing session state.
+7. `except KR` suppresses Korean and leaves Japanese alone (country rules, not message-language rules).
+8. Toolbar override (`Auto → On`) forces a caption; `Next` resets it to `Auto`.
+9. Unsupported language shows `!`, never a caption; own messages are never captioned.
+10. Translation bar defaults to my language → the stranger's, translates, and inserts into the composer.
+11. The toolbar drags and remembers its position (`ts:toolbar.pos`).
+12. Options: no Add button, no manual translator; a language adds its countries as tags; a tag removes with `×`; a single country can be added; 39 languages in the picker.
+13. Popup: 39 target languages, three modes.
+14. No console errors across the run.
 
 ### Live coverage
 
 1. `Translator` and `LanguageDetector` are exposed on the live origin.
 2. `Translator.availability({ja→en}) === "downloadable"`.
-3. `/chat` loads (status 200, title `Chat — TwoStrangers`).
+3. `/chat` loads after the real age flag (`localStorage.ts_age_ok`).
 4. No Cloudflare challenge in a real browser.
 5. `#thread` exists.
-6. The extension injects the pill on the live page.
+6. The extension injects the toolbar on the live page.
 7. No page errors.
 
 ## Findings from the live site
 
-- `/chat` client-side redirects to `/?gate=1` unless `localStorage.ts_age_ok` is set (`chat.js` checks it at boot). The live test sets that key after the landing page loads; the extension itself is unaffected.
+- `/chat` client-side redirects to `/?gate=1` unless `localStorage.ts_age_ok` is set (`chat.js` checks it at boot). The live test sets that key on the landing page first.
 - `permissions-policy` on the live response is `geolocation=(), microphone=(), camera=()` — no `translator` directive, so the default `self` allowlist applies and the API is available to the page.
-- The landing page's own copy claims 100M+ views / 60k+ CCU and links a pump.fun token; this is unrelated to the extension but relevant to the site's stability risk.
+- The landing page's own copy claims 100M+ views / 60k+ CCU and links a pump.fun token; unrelated to the extension but relevant to the site's stability risk.
 
 ## Bugs found while testing (fixed)
 
 | Bug | Symptom | Fix |
 |---|---|---|
-| Gate order | A same-language message was reported `unsupported`, showing `!` instead of nothing | Check `sameLang` before `supported` in `decide()` |
-| `all: unset` vs `[hidden]` | The setup button stayed visible after onboarding | `button[hidden] { display: none !important; }` in the pill's shadow CSS |
-| Pill placement | Overlapped the composer; clipped in a 640 px screenshot | `bottom: 88px`; screenshots at 640 px viewport |
-| Install-time settings write | Background worker rewrote defaults on install, racing user settings | Removed the write; onboarding reads defaults on demand |
+| Gate order | A same-language message was reported `unsupported`, showing `!` instead of nothing | Check `sameLang` before `supported` |
+| `all: unset` vs `[hidden]` | The setup button stayed visible after onboarding | `button[hidden] { display: none !important; }` |
+| Empty reply target | An unsupported peer language (`ne`) produced an empty `to` select in the bar | `replyTargetFor` only returns supported codes; the bar falls back when invalid or equal to `from` |
+| Card grid for rules | A wall of 39 cards, no fast add | Select bar that adds on selection; countries render as removable tags |
+| Duplicate language labels | “English · English” in every picker | Single label helper: native name unless it equals the English name |
+| Popup fieldset | Default bordered fieldset with a legend cutting the border | Reset the fieldset, stacked radio rows |
+| Screen clipping | Fixed-position UI cut by element screenshots | Viewport screenshots at the target width |
 
 ## Not verified
 
@@ -89,4 +90,5 @@ bun install
 bun run test        # unit
 bun run test:e2e    # browser tests, needs xvfb on headless Linux
 bun run test:live   # live site, needs network
+bun run site        # local replica for manual testing (dev build)
 ```

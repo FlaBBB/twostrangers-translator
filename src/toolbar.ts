@@ -1,0 +1,172 @@
+import { makeDraggable } from "./drag";
+import type { Override } from "./gate";
+
+export type ToolbarState = {
+  mode: Override;
+  target: string;
+  country: string | null;
+  setup: boolean;
+  barOpen: boolean;
+  error?: string;
+};
+
+export type ToolbarHandlers = {
+  onCycle(): void;
+  onToggleBar(): void;
+  onOpenSettings(): void;
+};
+
+const ICONS = {
+  captions:
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="13" rx="3"/><path d="M7.5 10.5h6M7.5 13.5h4"/></svg>',
+  panel:
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M14.5 5v14"/></svg>',
+  sliders:
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h9M18 8h1M5 16h3M12 16h7"/><circle cx="16" cy="8" r="2"/><circle cx="10" cy="16" r="2"/></svg>',
+  grip:
+    '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6" cy="4" r="1"/><circle cx="10" cy="4" r="1"/><circle cx="6" cy="8" r="1"/><circle cx="10" cy="8" r="1"/><circle cx="6" cy="12" r="1"/><circle cx="10" cy="12" r="1"/></svg>',
+};
+
+const STYLE = `
+:host {
+  all: initial;
+  position: fixed;
+  right: 18px;
+  bottom: 96px;
+  z-index: 2147483646;
+  --ink: #221b13;
+  --paper: #fffdf8;
+  --muted: #6e6255;
+  --line: rgba(34, 27, 19, 0.16);
+  --accent: #0f6b5f;
+  --accent-ink: #ffffff;
+  --danger: #b42318;
+}
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 6px 24px rgba(34, 27, 19, 0.14), 0 1px 2px rgba(34, 27, 19, 0.08);
+  font: 500 12px/1 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  user-select: none;
+}
+button { all: unset; box-sizing: border-box; cursor: pointer; }
+.grip {
+  display: grid; place-items: center;
+  width: 22px; height: 32px; border-radius: 8px;
+  color: var(--muted); cursor: grab; opacity: 0.7;
+  touch-action: none;
+}
+.grip:active { cursor: grabbing; }
+.grip svg { width: 14px; height: 14px; fill: currentColor; }
+.state {
+  display: flex; align-items: center; gap: 7px;
+  height: 32px; padding: 0 10px 0 8px; border-radius: 9px;
+}
+.state:hover, .icon:hover { background: rgba(34, 27, 19, 0.06); }
+.state:active, .icon:active { transform: scale(0.97); }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.dot.off { background: #9a8d7d; }
+.dot.err { background: var(--danger); }
+.label { letter-spacing: 0.01em; }
+.target { color: var(--muted); font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
+.icon {
+  display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px;
+  color: var(--ink);
+}
+.icon[aria-pressed="true"] { background: rgba(15, 107, 95, 0.1); color: var(--accent); }
+.icon svg, .state svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.icon svg path, .icon svg rect, .state svg path, .state svg rect { vector-effect: non-scaling-stroke; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.setup {
+  height: 26px; margin-left: 2px; padding: 0 10px; border-radius: 8px;
+  background: var(--accent); color: var(--accent-ink);
+  font-weight: 600; font-size: 11px; letter-spacing: 0.01em;
+}
+.setup[hidden] { display: none !important; }
+[data-dragging="1"] { cursor: grabbing; }
+@media (prefers-reduced-motion: no-preference) {
+  .state, .icon, .setup { transition: background 140ms ease-out, transform 140ms ease-out; }
+}
+`;
+
+export function createToolbar(handlers: ToolbarHandlers) {
+  const host = document.createElement("div");
+  host.className = "ts-toolbar";
+  const root = host.attachShadow({ mode: "open" });
+  const style = document.createElement("style");
+  style.textContent = STYLE;
+
+  const bar = document.createElement("div");
+  bar.className = "bar";
+
+  const grip = document.createElement("button");
+  grip.className = "grip";
+  grip.type = "button";
+  grip.title = "Drag to move";
+  grip.setAttribute("aria-label", "Move toolbar");
+  grip.innerHTML = ICONS.grip;
+
+  const state = document.createElement("button");
+  state.className = "state";
+  state.type = "button";
+  const dot = document.createElement("span");
+  dot.className = "dot";
+  const label = document.createElement("span");
+  label.className = "label";
+  const target = document.createElement("span");
+  target.className = "target";
+  state.append(dot, label, target);
+
+  const openBar = document.createElement("button");
+  openBar.className = "icon";
+  openBar.type = "button";
+  openBar.innerHTML = ICONS.panel;
+  openBar.title = "Translate a message";
+  openBar.setAttribute("aria-label", "Open translation bar");
+  openBar.setAttribute("aria-pressed", "false");
+
+  const settings = document.createElement("button");
+  settings.className = "icon";
+  settings.type = "button";
+  settings.innerHTML = ICONS.sliders;
+  settings.title = "Settings";
+  settings.setAttribute("aria-label", "Open settings");
+
+  const setup = document.createElement("button");
+  setup.className = "setup";
+  setup.type = "button";
+  setup.textContent = "Set up";
+  setup.hidden = true;
+
+  bar.append(grip, state, openBar, settings, setup);
+  root.append(style, bar);
+  host.append();
+
+  state.addEventListener("click", handlers.onCycle);
+  openBar.addEventListener("click", handlers.onToggleBar);
+  settings.addEventListener("click", handlers.onOpenSettings);
+  setup.addEventListener("click", handlers.onOpenSettings);
+
+  makeDraggable(host, grip, "ts:toolbar.pos");
+
+  function update(next: ToolbarState) {
+    const modeLabel = { auto: "Auto", on: "On", off: "Off" }[next.mode];
+    label.textContent = modeLabel;
+    target.textContent = next.target.toUpperCase();
+    setup.hidden = !next.setup;
+    openBar.setAttribute("aria-pressed", String(next.barOpen));
+    dot.className = `dot${next.error ? " err" : next.mode === "off" ? " off" : ""}`;
+    const where = next.country ? ` · ${next.country}` : "";
+    state.title = next.error
+      ? next.error
+      : `Captions: ${modeLabel}${where}. Click to switch Auto → On → Off.`;
+  }
+
+  return { host, update };
+}

@@ -11,16 +11,16 @@ const modeInputs = [...document.querySelectorAll<HTMLInputElement>("input[name=m
 let settings: Settings;
 
 function renderEntriesNote() {
-  const count = settings.autoTranslate.entries.length;
-  const mode = settings.autoTranslate.mode;
+  const { mode, countries } = settings.autoTranslate;
+  const count = countries.length;
   entriesNote.textContent =
     mode === "always"
       ? "Every language translates automatically."
       : count === 0
         ? mode === "only"
-          ? "Nothing translates automatically yet — add languages below."
+          ? "Nothing translates automatically yet — pick languages in settings."
           : "Nothing is excluded."
-        : `${count} ${count === 1 ? "entry" : "entries"} in the list.`;
+        : `${count} ${count === 1 ? "selection" : "selections"} in the list.`;
 }
 
 function markOverride(value: string) {

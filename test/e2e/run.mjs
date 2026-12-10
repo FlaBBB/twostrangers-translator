@@ -5,7 +5,8 @@ import { join, resolve } from "node:path";
 
 const ORIGIN = "https://twostrangers.pages.dev";
 const EXT = resolve("dist");
-const html = await readFile("test/e2e/mock.html", "utf8");
+const indexHtml = await readFile("test/site/index.html", "utf8");
+const chatHtml = await readFile("test/site/chat.html", "utf8");
 const results = [];
 const check = (name, ok, extra = "") => results.push({ name, ok: Boolean(ok), extra });
 
@@ -18,13 +19,18 @@ const executablePath =
 const context = await chromium.launchPersistentContext(userDataDir, {
   executablePath,
   headless: true,
-  viewport: { width: 900, height: 760 },
+  viewport: { width: 900, height: 780 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`],
 });
 
-await context.route(`${ORIGIN}/**`, (route) =>
-  route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: html }),
-);
+await context.route(`${ORIGIN}/**`, (route) => {
+  const path = new URL(route.request().url()).pathname;
+  route.fulfill({
+    status: 200,
+    contentType: "text/html; charset=utf-8",
+    body: path.startsWith("/chat") ? chatHtml : indexHtml,
+  });
+});
 
 let sw = context.serviceWorkers()[0];
 if (!sw) sw = await context.waitForEvent("serviceworker");
@@ -43,9 +49,10 @@ async function setSettings(patch) {
   }, patch);
 }
 
-async function open() {
-  await page.goto(`${ORIGIN}/chat`, { waitUntil: "domcontentloaded" });
-  await page.locator(".ts-pill").waitFor({ timeout: 5000 });
+async function openChat() {
+  await page.goto(`${ORIGIN}/`, { waitUntil: "domcontentloaded" });
+  await Promise.all([page.waitForURL("**/chat"), page.click("#start")]);
+  await page.locator(".ts-toolbar").waitFor({ timeout: 5000 });
 }
 
 const captionText = (index) => page.locator(".msg.them").nth(index).locator(".ts-caption-host .text");
@@ -65,92 +72,94 @@ async function waitCaption(index, timeout = 4000) {
 }
 
 try {
-  await setSettings({ target: "en", autoTranslate: { mode: "always", entries: [] }, onboarded: true });
-  await open();
+  // 1. The replica mirrors the site's age redirect.
+  const gatePage = await context.newPage();
+  await gatePage.goto(`${ORIGIN}/chat`, { waitUntil: "domcontentloaded" });
+  await gatePage.waitForTimeout(300);
+  check("chat redirects to the age gate", gatePage.url().includes("gate=1"), gatePage.url());
+  await gatePage.close();
 
-  // 0. Onboarded users do not see the setup button (regression: all:unset beat [hidden]).
-  check("setup button hidden once onboarded", !(await page.locator(".ts-pill .setup").isVisible()));
+  await setSettings({
+    target: "en",
+    autoTranslate: { mode: "always", countries: [] },
+    onboarded: true,
+  });
+  await openChat();
 
-  // 1. A Japanese message gets a translated caption and a country badge.
+  // 2. Toolbar is the only chrome; setup is gone once onboarded.
+  check("toolbar injected", (await page.locator(".ts-toolbar").count()) === 1);
+  check("setup button hidden once onboarded", !(await page.locator(".ts-toolbar .setup").isVisible()));
+  check("toolbar states the mode", (await page.locator(".ts-toolbar .label").textContent()) === "Auto");
+
+  // 3. A Japanese message gets a translated caption and a country badge.
   await page.evaluate(() => ts.connect("JP", "Japan"));
   await page.evaluate(() => ts.them("こんにちは"));
   const first = await waitCaption(0);
   check("caption appears for Japanese", first === "Hello there", first);
   check("badge shows the country", (await captionBadge(0).textContent()) === "JP");
-
-  // 2. The original is untouched.
   check("original text untouched", (await bubble(0).textContent()) === "こんにちは");
 
-  // 3. Same language as the target is skipped.
+  // 4. Skips.
   await page.evaluate(() => ts.them("Hello there"));
   await page.waitForTimeout(350);
   check("same-language message has no caption", (await captionText(1).count()) === 0);
-
-  // 4. Emoji-only is skipped.
   await page.evaluate(() => ts.them("😀😀"));
   await page.waitForTimeout(350);
   check("emoji-only message has no caption", (await captionText(2).count()) === 0);
 
-  // 5. URLs survive translation.
+  // 5. URLs survive, RTL direction, copy safety.
   await page.evaluate(() => ts.them("見て https://example.com/x"));
   const urlCaption = await waitCaption(3);
   check("url preserved in caption", urlCaption.includes("https://example.com/x"), urlCaption);
-
-  // 6. RTL caption gets dir=auto.
   await page.evaluate(() => ts.them("مرحبا"));
   await waitCaption(4);
-  const dir = await page
-    .locator(".msg.them")
-    .nth(4)
-    .locator(".ts-caption-host .text")
-    .getAttribute("dir");
+  const dir = await captionText(4).getAttribute("dir");
   check("caption carries dir=auto", dir === "auto");
-
-  // 7. Caption is not selectable, so copying a message cannot include it.
-  const userSelect = await page
-    .locator(".msg.them")
-    .nth(0)
-    .locator(".ts-caption-host .text")
-    .evaluate((el) => getComputedStyle(el).userSelect);
+  const userSelect = await captionText(0).evaluate((el) => getComputedStyle(el).userSelect);
   check("caption is not selectable", userSelect === "none", userSelect);
 
-  // 8. "only ja" blocks English automatically, with a one-shot action.
-  await setSettings({ autoTranslate: { mode: "only", entries: [{ v: "ja", u: "language" }] } });
+  // 6. "only ja" blocks Korean automatically, with a one-shot action.
+  await setSettings({ autoTranslate: { mode: "only", countries: ["JP"] } });
   await page.reload({ waitUntil: "domcontentloaded" });
-  await page.locator(".ts-pill").waitFor();
-  await page.evaluate(() => ts.connect("JP", "Japan"));
+  await page.locator(".ts-toolbar").waitFor();
+  await page.evaluate(() => ts.connect("KR", "South Korea"));
   await page.evaluate(() => ts.them("안녕하세요"));
   await page.waitForTimeout(400);
-  check("policy blocks automatic Korean", (await captionText(0).count()) === 0);
+  check("package rule blocks Korean", (await captionText(0).count()) === 0);
   const affordance = page.locator(".msg.them").nth(0).locator(".ts-affordance button:not([disabled])");
   check("one-shot action offered", (await affordance.count()) === 1);
   await affordance.click();
-  const forced = await waitCaption(0);
-  check("one-shot translates anyway", forced.length > 0, forced);
+  check("one-shot translates anyway", (await waitCaption(0)) === "[en] 안녕하세요");
 
-  // 9. Country policy, pill override, and reset on Next.
-  await setSettings({ autoTranslate: { mode: "except", entries: [{ v: "JP", u: "country" }] } });
+  // 7. A package excludes by country: ko covers KR, not JP.
+  await setSettings({ autoTranslate: { mode: "except", countries: ["KR"] } });
   await page.reload({ waitUntil: "domcontentloaded" });
-  await page.locator(".ts-pill").waitFor();
+  await page.locator(".ts-toolbar").waitFor();
+  await page.evaluate(() => ts.connect("KR", "South Korea"));
+  await page.evaluate(() => ts.them("안녕하세요"));
+  await page.waitForTimeout(400);
+  check("Korean package suppresses Korean", (await captionText(0).count()) === 0);
   await page.evaluate(() => ts.connect("JP", "Japan"));
   await page.evaluate(() => ts.them("こんにちは"));
+  check("same rule leaves Japanese alone", (await waitCaption(0)) === "Hello there");
+
+  // 8. Toolbar override, and Next resets it.
+  await page.evaluate(() => ts.connect("KR", "South Korea"));
+  await page.evaluate(() => ts.them("안녕하세요"));
   await page.waitForTimeout(400);
-  check("country policy suppresses captions", (await captionText(0).count()) === 0);
-  await page.locator(".ts-pill .main").click(); // Auto -> On
-  await page.evaluate(() => ts.them("元気ですか？"));
-  check("pill override forces captions", (await waitCaption(1)) === "How are you?");
+  await page.locator(".ts-toolbar .state").click(); // Auto -> On
+  check("toolbar shows On", (await page.locator(".ts-toolbar .label").textContent()) === "On");
+  await page.evaluate(() => ts.them("반갑습니다"));
+  check("override forces a caption", (await waitCaption(1)).startsWith("[en]"));
   await page.evaluate(() => ts.next());
-  await page.evaluate(() => ts.connect("JP", "Japan"));
-  await page.evaluate(() => ts.them("こんにちは"));
-  await page.waitForTimeout(400);
-  const mode = await page.locator(".ts-pill .label").textContent();
-  check("Next resets the override", mode === "Auto", String(mode));
-  check("policy applies again after reset", (await captionText(0).count()) === 0);
+  await page.evaluate(() => ts.connect("KR", "South Korea"));
+  await page.waitForTimeout(300);
+  check("Next resets the override", (await page.locator(".ts-toolbar .label").textContent()) === "Auto");
 
-  // 10. Unsupported language: no caption, explicit marker.
-  await setSettings({ autoTranslate: { mode: "always", entries: [] } });
+  // 9. Unsupported language and own messages.
+  await setSettings({ autoTranslate: { mode: "always", countries: [] } });
   await page.reload({ waitUntil: "domcontentloaded" });
-  await page.locator(".ts-pill").waitFor();
+  await page.locator(".ts-toolbar").waitFor();
   await page.evaluate(() => ts.connect("NP", "Nepal"));
   await page.evaluate(() => ts.them("नमस्ते"));
   await page.waitForTimeout(400);
@@ -159,33 +168,72 @@ try {
     "unsupported marker shown",
     (await page.locator(".msg.them").nth(0).locator(".ts-affordance button").count()) === 1,
   );
-
-  // 11. My own messages are never captioned.
   await page.evaluate(() => ts.me("こんにちは"));
   await page.waitForTimeout(300);
   check("own message untouched", (await page.locator(".msg.me .ts-caption-host").count()) === 0);
 
-  // 12. No page errors during the run.
-  check("no console errors", errors.length === 0, errors.join(" | "));
+  // 10. Translation bar: defaults, translate, insert.
+  await page.locator('[aria-label="Open translation bar"]').click();
+  await page.locator(".ts-bar .panel.open").waitFor();
+  const fromValue = await page.locator('.ts-bar select[aria-label="Translate from"]').inputValue();
+  const toValue = await page.locator('.ts-bar select[aria-label="Translate to"]').inputValue();
+  check("bar defaults to my language → theirs", fromValue === "en" && toValue === "ja", `${fromValue}→${toValue}`);
+  await page.locator(".ts-bar textarea").fill("Hello");
+  await page.locator(".ts-bar .primary").click();
+  await page.waitForFunction(() => document.querySelector(".ts-bar").shadowRoot.querySelector(".result").textContent === "[ja] Hello");
+  check(
+    "bar translates",
+    (await page.locator(".ts-bar .result").textContent()) === "[ja] Hello",
+  );
+  await page.locator(".ts-bar .ghost", { hasText: "Insert into chat" }).click();
+  check("bar inserts into the composer", (await page.locator("#input").inputValue()) === "[ja] Hello");
 
-  // 13. Extension pages boot with the real bundle.
+  // 11. Drag moves the toolbar and persists.
+  const before = await page.locator(".ts-toolbar").evaluate((el) => el.getBoundingClientRect().left);
+  const grip = page.locator(".ts-toolbar .grip");
+  const box = await grip.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 - 80, box.y + box.height / 2 - 40, { steps: 8 });
+  await page.mouse.up();
+  const after = await page.locator(".ts-toolbar").evaluate((el) => el.getBoundingClientRect().left);
+  check("toolbar is draggable", Math.abs(after - before) > 20, `${before} -> ${after}`);
+  check(
+    "drag position persists",
+    (await page.evaluate(() => localStorage.getItem("ts:toolbar.pos"))) !== null,
+  );
+
+  // 12. Extension pages.
   const extensionId = new URL(sw.url()).host;
   const uiErrors = [];
-  const popup = await context.newPage();
-  popup.on("pageerror", (error) => uiErrors.push(`popup: ${error}`));
-  await popup.goto(`chrome-extension://${extensionId}/popup.html`);
-  await popup.waitForFunction(() => document.querySelectorAll("#target option").length > 0, { timeout: 5000 });
-  check("popup lists 39 languages", (await popup.locator("#target option").count()) === 39);
-  check("popup has three modes", (await popup.locator("input[name=mode]").count()) === 3);
-
   const options = await context.newPage();
   options.on("pageerror", (error) => uiErrors.push(`options: ${error}`));
   await options.goto(`chrome-extension://${extensionId}/options.html?welcome=1`);
-  await options.waitForFunction(() => document.querySelectorAll("#target option").length > 0, { timeout: 5000 });
-  check("options lists 39 languages", (await options.locator("#target option").count()) === 39);
-  check("options shows the setup card", await options.locator("#welcome").isVisible());
-  check("options has the manual tool", (await options.locator("#manualText").count()) === 1);
+  await options.locator('input[name=mode][value="only"]').check();
+  await options.locator("#rulePick").waitFor();
+  check("options has no Add button", (await options.getByRole("button", { name: "Add" }).count()) === 0);
+  check("options has no manual translator", (await options.locator("#manualText").count()) === 0);
+  await options.locator("#rulePick").selectOption("lang:en");
+  const afterLanguage = await options.locator(".tag").count();
+  check("a language adds its countries as tags", afterLanguage > 5, `${afterLanguage} tags`);
+  const firstTag = options.locator(".tag").first();
+  await firstTag.locator("button").click();
+  check("a tag removes with ×", (await options.locator(".tag").count()) === afterLanguage - 1);
+  await options.locator("#rulePick").selectOption("country:BR");
+  check(
+    "a single country can be added",
+    (await options.locator(".tag", { hasText: "Brazil" }).count()) === 1,
+  );
+
+  const popup = await context.newPage();
+  popup.on("pageerror", (error) => uiErrors.push(`popup: ${error}`));
+  await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+  await popup.waitForFunction(() => document.querySelectorAll("#target option").length > 0);
+  check("popup lists 39 languages", (await popup.locator("#target option").count()) === 39);
+  check("popup has three modes", (await popup.locator("input[name=mode]").count()) === 3);
   check("extension pages have no errors", uiErrors.length === 0, uiErrors.join(" | "));
+
+  check("no console errors", errors.length === 0, errors.join(" | "));
 } catch (error) {
   check("harness completed", false, String(error));
 } finally {

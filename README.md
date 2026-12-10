@@ -8,10 +8,11 @@ Translated captions under each incoming message on [twostrangers.pages.dev](http
 
 - Adds a small caption under each incoming message, in the language you read.
 - Leaves the stranger's text exactly as written — no replacement, no rewriting.
-- Lets you choose when captions appear on their own: always, only for certain countries/languages, or all except them.
-- Gives each chat a one-click override (`Auto → On → Off`) that resets when you meet someone new.
+- Lets you choose when captions appear on their own: always, only for certain countries, or all except them. Picking a language adds every country where it is main, as removable tags.
+- Gives each chat a one-click override (`Auto → On → Off`) from a draggable toolbar that resets when you meet someone new.
+- Opens a draggable translation bar: your language → the stranger's, both changeable, with copy and insert-into-chat.
 - Adds `+` to a message that was skipped, to translate just that one; `!` when the language is outside the 39 that Chrome can translate on-device.
-- Ships a popup for quick settings and an options page with the rule editor, presets, and a manual translator.
+- Ships a popup for quick settings, and an options page where a language adds its countries as removable tags.
 
 ## What it does not do
 
@@ -38,10 +39,11 @@ The extension is not published to the Chrome Web Store.
 
 | Surface | What it does |
 |---|---|
-| Pill (page, bottom right) | `Auto` / `On` / `Off` for this chat only. Click to cycle. `Finish setup` appears until onboarding is done. |
+| Toolbar (page, draggable) | `Auto` / `On` / `Off` for this chat, open the translation bar, open settings. Position is remembered. |
+| Translation bar | Your language → theirs, swap, translate, copy, insert into the composer. |
 | Popup | Target language, auto mode, this-chat override, links. |
-| Options | Rule editor (country/language chips), presets, manual translator, setup card. |
-| Caption | `JP Hello there` — the badge shows why it translated (country, language, or `•` forced). |
+| Options | Auto mode, language/country picker, removable country tags, setup card. No manual translator — that lives in the bar. |
+| Caption | `JP Hello there` — the badge shows why it translated (country, or `•` forced). |
 
 ## How it works
 
@@ -59,9 +61,11 @@ flowchart LR
 ```
 
 - `src/adapter.ts` owns every selector. If the site renames a class, this is the only file to touch.
-- `src/gate.ts` is pure: policy + override + same-language + support → a decision with a reason.
+- `src/gate.ts` is pure: country rules + override + same-language + support → a decision with a reason.
+- `src/options.ts` turns a language choice into its countries once; the stored rule is always the country list, so removing one tag never leaves a hidden language rule behind.
 - `src/engine.ts` wraps Chrome's `Translator`/`LanguageDetector` behind an interface, serializes calls, caches per pair, and protects links/handles/code with sentinels before translating.
 - `src/caption.ts` renders into an open shadow root with `dir="auto"`, `user-select: none`, and `overflow-anchor: none`.
+- `src/toolbar.ts`, `src/bar.ts` and `src/drag.ts` are the on-page tools; both float, both remember where you put them.
 
 ## Supported languages
 
@@ -76,9 +80,15 @@ bun run test:live   # live site smoke test
 bun run test:all    # all three
 ```
 
-Current status: **42 unit, 26 browser, 7 live — all passing.** Details in [TEST-REPORT.md](TEST-REPORT.md).
+Current status: **47 unit, 37 browser, 7 live — all passing.** Details in [TEST-REPORT.md](TEST-REPORT.md).
 
-The E2E suite loads the real extension into Chromium and drives a mock page that mirrors the live DOM (`test/e2e/mock.html`), with a deterministic engine enabled by a page-local flag. Chrome 151 stable ignores `--load-extension`; the suite uses Playwright's bundled Chromium and `TS_CHROME` can point at another binary.
+The E2E suite loads the real extension into Chromium and drives a local replica of the site (`test/site/`), with a deterministic engine enabled by a page-local flag. Run the replica by hand:
+
+```bash
+bun run site   # builds the dev variant, serves http://127.0.0.1:4173
+```
+
+Load `dist/` unpacked, open the replica, and use the **Test** strip to simulate a stranger. Chrome 151 stable ignores `--load-extension`; the suite uses Playwright's bundled Chromium and `TS_CHROME` can point at another binary.
 
 ## Project layout
 
@@ -88,16 +98,19 @@ src/
   caption.ts     shadow-DOM caption
   content.ts     observer, session, wiring
   engine.ts      Translator/LanguageDetector + fake engine for tests
+  bar.ts         draggable translator (my language → theirs)
   gate.ts        pure decision logic
-  languages.ts   the 39 tags and their main countries
+  languages.ts   the 39 tags, their main countries, expansion
   mask.ts        protected spans (URLs, handles, code)
-  pill.ts        on-page control
+  toolbar.ts     draggable 3-button control
+  drag.ts        shared pointer drag + position memory
   popup.*        quick settings
-  options.*      rules, presets, manual tool
+  options.*      auto mode, picker, country tags
   background.ts  opens setup on install
 test/
   unit/          bun tests
-  e2e/           mock page, browser suite, live smoke
+  site/          local replica of the chat and landing pages
+  e2e/           browser suite, live smoke
 scripts/         screenshot generator
 ```
 

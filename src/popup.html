@@ -18,11 +18,13 @@
     </label>
 
     <fieldset class="field">
-      <legend>Captions appear on their own for</legend>
-      <label class="choice"><input type="radio" name="mode" value="always" /> All messages</label>
-      <label class="choice"><input type="radio" name="mode" value="only" /> Only these</label>
-      <label class="choice"><input type="radio" name="mode" value="except" /> All except these</label>
-      <p class="muted small" id="entries"></p>
+      <legend class="field-label">Captions appear on their own for</legend>
+      <div class="modes">
+        <label><input type="radio" name="mode" value="always" /> All messages</label>
+        <label><input type="radio" name="mode" value="only" /> Only these</label>
+        <label><input type="radio" name="mode" value="except" /> All except these</label>
+      </div>
+      <p class="muted small mode-note" id="entries"></p>
     </fieldset>
 
     <div class="divider"></div>
@@ -39,7 +41,7 @@
 
     <div class="divider"></div>
 
-    <nav class="row gap">
+    <nav class="popup-links">
       <a href="#" id="lists">Edit lists</a>
       <a href="#" id="setup">Setup guide</a>
     </nav>

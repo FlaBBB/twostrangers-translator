@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { autoAllows, decide, type AutoPolicy } from "../../src/gate";
+import { autoAllows, configHits, decide, type AutoConfig } from "../../src/gate";
+import { countriesForLanguage } from "../../src/languages";
 
-const always: AutoPolicy = { mode: "always", entries: [] };
+const always: AutoConfig = { mode: "always", countries: [] };
 
 const base = {
-  policy: always,
+  config: always,
   override: "auto" as const,
   lang: "ja",
   target: "id",
@@ -12,36 +13,64 @@ const base = {
   supported: true,
 };
 
-describe("auto policy", () => {
-  test("always allows everyone", () => {
-    expect(autoAllows(always, "ja", "JP")).toBe(true);
-    expect(autoAllows(always, "en", null)).toBe(true);
+describe("language → country expansion", () => {
+  test("English covers its main countries, not Japan", () => {
+    const countries = countriesForLanguage("en");
+    for (const code of ["US", "GB", "AU", "CA", "NZ"]) {
+      expect(countries, code).toContain(code);
+    }
+    expect(countries).not.toContain("JP");
   });
 
-  test("only translates when an entry matches", () => {
-    const only: AutoPolicy = { mode: "only", entries: [{ v: "ja", u: "language" }] };
-    expect(autoAllows(only, "ja", "JP")).toBe(true);
-    expect(autoAllows(only, "ko", "KR")).toBe(false);
+  test("Japanese maps to Japan only", () => {
+    expect(countriesForLanguage("ja")).toEqual(["JP"]);
+  });
+
+  test("unknown languages expand to nothing", () => {
+    expect(countriesForLanguage("ne")).toEqual([]);
+  });
+});
+
+describe("country rules", () => {
+  test("matches the stored country", () => {
+    const config: AutoConfig = { mode: "only", countries: ["JP"] };
+    expect(configHits(config, "JP")).toBe(true);
+    expect(configHits(config, "KR")).toBe(false);
+  });
+
+  test("is case-insensitive", () => {
+    expect(configHits({ mode: "only", countries: ["JP"] }, "jp")).toBe(true);
+  });
+
+  test("does not match without a country", () => {
+    expect(configHits({ mode: "only", countries: ["JP"] }, null)).toBe(false);
+  });
+});
+
+describe("auto modes", () => {
+  test("always allows everyone", () => {
+    expect(autoAllows(always, "JP")).toBe(true);
+    expect(autoAllows(always, null)).toBe(true);
+  });
+
+  test("only translates for listed countries", () => {
+    const config: AutoConfig = { mode: "only", countries: ["JP"] };
+    expect(autoAllows(config, "JP")).toBe(true);
+    expect(autoAllows(config, "KR")).toBe(false);
   });
 
   test("only with an empty list translates nothing", () => {
-    expect(autoAllows({ mode: "only", entries: [] }, "ja", "JP")).toBe(false);
+    expect(autoAllows({ mode: "only", countries: [] }, "JP")).toBe(false);
   });
 
-  test("except excludes a country", () => {
-    const except: AutoPolicy = { mode: "except", entries: [{ v: "JP", u: "country" }] };
-    expect(autoAllows(except, "ja", "JP")).toBe(false);
-    expect(autoAllows(except, "ja", "BR")).toBe(true);
+  test("except excludes listed countries", () => {
+    const config: AutoConfig = { mode: "except", countries: ["KR"] };
+    expect(autoAllows(config, "KR")).toBe(false);
+    expect(autoAllows(config, "JP")).toBe(true);
   });
 
-  test("country entries are case-insensitive", () => {
-    const except: AutoPolicy = { mode: "except", entries: [{ v: "jp", u: "country" }] };
-    expect(autoAllows(except, "ja", "JP")).toBe(false);
-  });
-
-  test("zh variants collapse for rules but not for pairs", () => {
-    const only: AutoPolicy = { mode: "only", entries: [{ v: "zh", u: "language" }] };
-    expect(autoAllows(only, "zh-Hant", "TW")).toBe(true);
+  test("except with an empty list allows everything", () => {
+    expect(autoAllows({ mode: "except", countries: [] }, "KR")).toBe(true);
   });
 });
 
@@ -61,12 +90,12 @@ describe("decide", () => {
     expect(decide({ ...base, lang: "zh", target: "zh-Hant", supported: true }).translate).toBe(true);
   });
 
-  test("override on forces translation past the policy", () => {
-    const only: AutoPolicy = { mode: "only", entries: [] };
-    expect(decide({ ...base, policy: only, override: "on" }).translate).toBe(true);
+  test("override on forces translation past the config", () => {
+    const config: AutoConfig = { mode: "only", countries: [] };
+    expect(decide({ ...base, config, override: "on" }).translate).toBe(true);
   });
 
-  test("override off suppresses an allowed language", () => {
+  test("override off suppresses an allowed country", () => {
     expect(decide({ ...base, override: "off" }).translate).toBe(false);
   });
 
@@ -81,12 +110,12 @@ describe("decide", () => {
     expect(decide({ ...base, lang: null })).toEqual({ translate: false, reason: "no-language" });
   });
 
-  test("reason distinguishes policy from override", () => {
-    const except: AutoPolicy = { mode: "except", entries: [{ v: "JP", u: "country" }] };
-    expect(decide({ ...base, policy: except })).toEqual({ translate: false, reason: "not-auto" });
+  test("reason distinguishes config from override", () => {
+    const config: AutoConfig = { mode: "except", countries: ["JP"] };
+    expect(decide({ ...base, config })).toEqual({ translate: false, reason: "not-auto" });
     expect(decide({ ...base, override: "off" })).toEqual({ translate: false, reason: "override-off" });
     expect(decide({ ...base })).toEqual({ translate: true, reason: "auto" });
-    expect(decide({ ...base, policy: { mode: "only", entries: [] }, override: "on" })).toEqual({
+    expect(decide({ ...base, config: { mode: "only", countries: [] }, override: "on" })).toEqual({
       translate: true,
       reason: "forced",
     });

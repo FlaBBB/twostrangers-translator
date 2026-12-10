@@ -4,12 +4,13 @@ export type Session = {
   id: number;
   country: string | null;
   override: Override;
+  peerLang: string | null;
 };
 
 let nextId = 1;
 
 export function createSession(): Session {
-  return { id: nextId++, country: null, override: "auto" };
+  return { id: nextId++, country: null, override: "auto", peerLang: null };
 }
 
 /** Any regional-indicator pair in a system note is the stranger's country. */
