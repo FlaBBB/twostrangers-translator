@@ -501,22 +501,99 @@ try {
   await options.goto(`chrome-extension://${extensionId}/options.html?welcome=1`);
   await options.evaluate(() => localStorage.setItem("ts:fake", JSON.stringify({ downloadable: true })));
   await options.reload();
+
+  await options.locator("#onboarding").waitFor();
+  check(
+    "first visit opens the setup guide",
+    await options.locator('.onboard-step[data-step="1"]').isVisible(),
+  );
+  const welcomeBefore = await options.locator("#welcomeWord").textContent();
+  await options.locator("#welcomeWord").hover();
+  await options.waitForTimeout(320);
+  check(
+    "the welcome word changes on hover",
+    (await options.locator("#welcomeWord").textContent()) !== welcomeBefore,
+  );
+  await options.locator("#onboardNext1").click();
+  check(
+    "the guide asks for the reading language",
+    /what do you want to read/i.test(
+      (await options.locator("#onboardLanguageHeading").textContent()) ?? "",
+    ),
+  );
+  check(
+    "the guide previews a caption",
+    ((await options.locator("#onboardDemoCaption").textContent()) ?? "").length > 4,
+  );
+  await options.locator("#onboardNext2").click();
+  check(
+    "the download step names the size and purpose",
+    /15–40 MB|900 MB/.test((await options.locator("#onboardSize").textContent()) ?? "") &&
+      /model|pack/i.test((await options.locator("#onboardFactWhat").textContent()) ?? ""),
+  );
+  await options.locator("#onboardDownloadLater").click();
+  check(
+    "the done step summarizes the reading language",
+    /English/.test((await options.locator("#doneLanguage").textContent()) ?? ""),
+  );
+  await options.locator("#reviewSettings").click();
   await options.waitForFunction(
     () => document.querySelector("#readinessTitle")?.textContent !== "Checking downloads…",
   );
 
+  await options.locator("#setupGuide").click();
+  check(
+    "setup guide reopens from settings",
+    await options.locator('.onboard-step[data-step="1"]').isVisible(),
+  );
+  check(
+    "setup guide keeps its welcome parameter",
+    new URL(options.url()).searchParams.has("welcome"),
+    options.url(),
+  );
+  await options.evaluate(() => {
+    window.__tsSetupNoReload = true;
+  });
+  await options.locator("#uiLanguageOnboard").selectOption("pt-BR");
+  await options.waitForFunction(() => document.documentElement.lang === "pt-BR");
+  check(
+    "setup guide language changes in place",
+    await options.evaluate(() => window.__tsSetupNoReload === true),
+  );
+  check(
+    "setup guide stays open after changing its language",
+    await options.locator("#onboarding").isVisible() &&
+      (await options.locator('.onboard-step[data-step="1"]').isVisible()),
+  );
+  await options.locator("#onboardNext1").click();
+  check(
+    "setup guide continues after changing its language",
+    await options.locator('.onboard-step[data-step="2"]').isVisible(),
+  );
+  await options.locator("#onboardBack2").click();
+  await options.locator("#uiLanguageOnboard").selectOption("en");
+  await options.waitForFunction(() => document.documentElement.lang === "en");
+  await options.locator("#skipOnboarding").click();
+  await options.waitForFunction(() => document.getElementById("onboarding")?.hidden === true);
+
   check("options offers both engines", (await options.locator('input[name=engine]').count()) === 2);
   check(
     "warning before any download",
-    /translation is off/i.test((await options.locator("#readinessTitle").textContent()) ?? ""),
+    /language packs needed|one download left/i.test(
+      (await options.locator("#readinessTitle").textContent()) ?? "",
+    ),
   );
   check(
     "GPU requirement explained",
-    /WebGPU/.test((await options.locator(".engine-row", { hasText: "Transformers.js" }).textContent()) ?? ""),
+    /WebGPU|processor/i.test(
+      (await options.locator(".engine-row", { hasText: "Transformers.js" }).textContent()) ?? "",
+    ),
   );
   check(
     "WebGPU badge reports the truth",
-    /No WebGPU|WebGPU GPU detected/.test((await options.locator("#gpuBadge").textContent()) ?? ""),
+    /Faster with WebGPU|Uses your processor/.test(
+      (await options.locator("#gpuBadge").textContent()) ?? "",
+    ),
   );
   check(
     "packs are not downloaded yet",
@@ -525,11 +602,11 @@ try {
 
   await options.locator("#downloadMissing").click();
   await options.waitForFunction(() =>
-    /^Translations ready/i.test(document.querySelector("#readinessTitle")?.textContent ?? ""),
+    /^Captions are ready/i.test(document.querySelector("#readinessTitle")?.textContent ?? ""),
   );
   check(
     "downloading a pack turns the banner green",
-    /^Translations ready/i.test((await options.locator("#readinessTitle").textContent()) ?? ""),
+    /^Captions are ready/i.test((await options.locator("#readinessTitle").textContent()) ?? ""),
   );
 
   await options.locator("#testTranslation").click();
@@ -540,6 +617,11 @@ try {
     "test translation runs locally",
     ((await options.locator("#testOut").textContent()) ?? "").includes("[en]"),
   );
+  check(
+    "test translation reports milliseconds",
+    /^\d+ ms$/.test((await options.locator("#testOut .test-time").textContent()) ?? ""),
+    (await options.locator("#testOut").textContent()) ?? "",
+  );
 
   await options.locator('input[name=engine][value="transformers"]').check();
   await options.waitForFunction(
@@ -547,26 +629,26 @@ try {
   );
   check(
     "Transformers shows a model warning",
-    /translation is off/i.test((await options.locator("#readinessTitle").textContent()) ?? ""),
+    /one download left/i.test((await options.locator("#readinessTitle").textContent()) ?? ""),
   );
   await options.locator("#tfDownload").click();
   await options.waitForFunction(() =>
-    /^Translations ready/i.test(document.querySelector("#readinessTitle")?.textContent ?? ""),
+    /^Captions are ready/i.test(document.querySelector("#readinessTitle")?.textContent ?? ""),
   );
   check(
     "model download makes Transformers ready",
-    /^Translations ready/i.test((await options.locator("#readinessTitle").textContent()) ?? ""),
+    /^Captions are ready/i.test((await options.locator("#readinessTitle").textContent()) ?? ""),
   );
   check(
     "active device is reported",
-    /CPU|WebGPU/.test((await options.locator("#tfDevice").textContent()) ?? ""),
+    /processor|graphics card/i.test((await options.locator("#tfDevice").textContent()) ?? ""),
   );
 
   await options.locator('input[name=tfModel][value="1.3b"]').check();
   await options.waitForFunction(
     () =>
-      /Download 1\.3B model/.test(document.querySelector("#tfDownload")?.textContent ?? "") &&
-      /translation is off/i.test(document.querySelector("#readinessTitle")?.textContent ?? ""),
+      /download higher-quality model/i.test(document.querySelector("#tfDownload")?.textContent ?? "") &&
+      /one download left/i.test(document.querySelector("#readinessTitle")?.textContent ?? ""),
   );
   check(
     "the higher-quality model is opt-in",
@@ -574,7 +656,7 @@ try {
   );
   check(
     "the higher-quality model is not downloaded yet",
-    /Download 1\.3B model/.test((await options.locator("#tfDownload").textContent()) ?? ""),
+    /download higher-quality model/i.test((await options.locator("#tfDownload").textContent()) ?? ""),
   );
   const storedModel = await sw.evaluate(async () => {
     const stored = await chrome.storage.sync.get("model");
@@ -583,19 +665,19 @@ try {
   check("the model choice persists", storedModel === "1.3b", String(storedModel));
   await options.locator("#tfDownload").click();
   await options.waitForFunction(() =>
-    /^Translations ready/i.test(document.querySelector("#readinessTitle")?.textContent ?? ""),
+    /^Captions are ready/i.test(document.querySelector("#readinessTitle")?.textContent ?? ""),
   );
   check(
     "the higher-quality model can be downloaded",
-    /^Translations ready/i.test((await options.locator("#readinessTitle").textContent()) ?? ""),
+    /^Captions are ready/i.test((await options.locator("#readinessTitle").textContent()) ?? ""),
   );
   await options.locator('input[name=tfModel][value="600m"]').check();
   await options.waitForFunction(() =>
-    /^Translations ready/i.test(document.querySelector("#readinessTitle")?.textContent ?? ""),
+    /^Captions are ready/i.test(document.querySelector("#readinessTitle")?.textContent ?? ""),
   );
   check(
     "600M remains available as the default",
-    /^Translations ready/i.test((await options.locator("#readinessTitle").textContent()) ?? ""),
+    /^Captions are ready/i.test((await options.locator("#readinessTitle").textContent()) ?? ""),
   );
 
   await options.locator('input[name=engine][value="bergamot"]').check();
@@ -647,7 +729,7 @@ try {
   check("a language adds its countries as tags", afterLanguage > 5, `${afterLanguage} tags`);
   const firstTag = options.locator(".tag").first();
   await firstTag.locator("button").click();
-  check("a tag removes with ×", (await options.locator(".tag").count()) === afterLanguage - 1);
+  check("a tag removes with its close button", (await options.locator(".tag").count()) === afterLanguage - 1);
   await options.locator("#ruleInput").fill("Brazil");
   await options.locator('.combo-opt', { hasText: "Brazil" }).first().click();
   check(
@@ -685,11 +767,11 @@ try {
   );
   await options.locator("#downloadMissing").click();
   await options.waitForFunction(() =>
-    /^Translations ready/.test(document.querySelector("#readinessTitle")?.textContent ?? ""),
+    /^Captions are ready/.test(document.querySelector("#readinessTitle")?.textContent ?? ""),
   );
   check(
     "bulk download completes with unavailable languages present",
-    /^Translations ready/.test((await options.locator("#readinessTitle").textContent()) ?? ""),
+    /^Captions are ready/.test((await options.locator("#readinessTitle").textContent()) ?? ""),
   );
 
   await options.locator("#uiLanguage").selectOption("id");
@@ -701,7 +783,7 @@ try {
   check(
     "multiline settings copy is localized",
     ((await options.locator("footer .sub").first().textContent()) ?? "").includes(
-      "Bergamot dan Transformers.js",
+      "Takarir dibuat",
     ),
   );
   check(

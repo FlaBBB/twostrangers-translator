@@ -35,30 +35,69 @@ export function tr(language: UiLanguage, key: string, values: Values = {}): stri
   );
 }
 
-/** Translate exact static text nodes without touching generated/dynamic content. */
+const originalText = new WeakMap<Text, string>();
+const originalAttributes = new WeakMap<Element, Map<string, string>>();
+const TRANSLATED_ATTRIBUTES = ["placeholder", "aria-label", "title"] as const;
+
+/** Keep the English source of static text nodes before the first translation. */
+export function captureStaticText(root: ParentNode): void {
+  if (typeof document === "undefined") return;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const node = walker.currentNode as Text;
+    if (!originalText.has(node)) originalText.set(node, node.nodeValue ?? "");
+  }
+}
+
+/** Keep the English source of static placeholder/aria/title values. */
+export function captureStaticAttributes(root: ParentNode): void {
+  if (typeof document === "undefined") return;
+  for (const element of root.querySelectorAll<HTMLElement>("[placeholder], [aria-label], [title]")) {
+    let stored = originalAttributes.get(element);
+    if (!stored) {
+      stored = new Map();
+      originalAttributes.set(element, stored);
+    }
+    for (const attribute of TRANSLATED_ATTRIBUTES) {
+      const value = element.getAttribute(attribute);
+      if (value !== null && !stored.has(attribute)) stored.set(attribute, value);
+    }
+  }
+}
+
+/** Translate captured static text from its English source, in either direction. */
 export function translateStaticText(root: ParentNode, language: UiLanguage): void {
-  if (language === "en" || typeof document === "undefined") return;
+  if (typeof document === "undefined") return;
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const nodes: Text[] = [];
   while (walker.nextNode()) nodes.push(walker.currentNode as Text);
   for (const node of nodes) {
-    const raw = node.nodeValue ?? "";
+    const raw = originalText.get(node);
+    if (raw === undefined) continue;
     const key = raw.replace(/\s+/g, " ").trim();
-    if (!key || !hasTranslation(language, key)) continue;
+    if (!key) continue;
     const leading = raw.match(/^\s*/)?.[0] ?? "";
     const trailing = raw.match(/\s*$/)?.[0] ?? "";
-    node.nodeValue = `${leading}${tr(language, key)}${trailing}`;
+    const translated =
+      language === "en" || !hasTranslation(language, key) ? key : tr(language, key);
+    node.nodeValue = `${leading}${translated}${trailing}`;
   }
 }
 
-/** Translate static placeholder/aria/title values in the options page. */
+/** Translate captured static placeholder/aria/title values, in either direction. */
 export function translateStaticAttributes(root: ParentNode, language: UiLanguage): void {
-  if (language === "en" || typeof document === "undefined") return;
+  if (typeof document === "undefined") return;
   for (const element of root.querySelectorAll<HTMLElement>("[placeholder], [aria-label], [title]")) {
-    for (const attribute of ["placeholder", "aria-label", "title"]) {
-      const value = element.getAttribute(attribute);
-      if (!value || !hasTranslation(language, value)) continue;
-      element.setAttribute(attribute, tr(language, value));
+    const stored = originalAttributes.get(element);
+    if (!stored) continue;
+    for (const attribute of TRANSLATED_ATTRIBUTES) {
+      const original = stored.get(attribute);
+      if (original === undefined) continue;
+      const translated =
+        language === "en" || !hasTranslation(language, original)
+          ? original
+          : tr(language, original);
+      element.setAttribute(attribute, translated);
     }
   }
 }

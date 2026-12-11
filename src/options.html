@@ -1,109 +1,221 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-type="software" data-radius="soft" data-buttons="solid" data-motion="full">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Caption Translator for TwoStrangers</title>
+    <meta name="page-type" content="software" />
+    <meta name="site-kind" content="software" />
+    <meta
+      name="description"
+      content="Set up on-device captions for TwoStrangers: choose what you read, download once, and keep every chat private."
+    />
+    <title>Caption settings — Caption Translator for TwoStrangers</title>
     <link rel="stylesheet" href="ui.css" />
   </head>
   <body class="page">
+    <a class="skip-link" href="#main">Skip to content</a>
+
     <header class="top">
       <div class="brand">
-        <img src="icons/icon-48.png" alt="" width="26" height="26" />
+        <img src="icons/icon-48.png" alt="" width="30" height="30" />
         <span class="brand-name">Captions</span>
         <span class="brand-sub">for TwoStrangers</span>
       </div>
-      <span class="chip"><span class="dot"></span> On-device · chat data stays local</span>
+      <div class="top-actions">
+        <span class="chip"><span class="dot" aria-hidden="true"></span>On-device · chats stay private</span>
+        <button id="setupGuide" class="quiet top-guide" type="button">Setup guide</button>
+      </div>
     </header>
 
-    <main class="wrap">
-      <section id="welcome" class="block hide">
-        <h1>Two clicks to readable chats</h1>
-        <p class="sub">Captions sit under each message in your language. The stranger's words are never changed.</p>
-        <ol class="steps">
-          <li>Pick the language you read.</li>
-          <li>Choose which languages to translate, then download their packs — nothing downloads during a chat.</li>
-        </ol>
-        <div class="row gap" style="margin-top: 14px">
-          <button id="downloadCta" class="primary" type="button">Set up downloads</button>
-          <button id="finish" class="ghost" type="button">Open a chat</button>
+    <main id="main" class="wrap">
+      <section id="onboarding" class="onboard" hidden aria-label="First-time setup">
+        <div class="onboard-top">
+          <div class="progress-track" aria-hidden="true"><span id="onboardProgressFill"></span></div>
+          <ol class="progress-steps" aria-label="Setup progress">
+            <li data-step-label="1">Welcome</li>
+            <li data-step-label="2">Your language</li>
+            <li data-step-label="3">Download</li>
+            <li data-step-label="4">Done</li>
+          </ol>
+          <p id="onboardStepLabel" class="onboard-step-label" aria-live="polite">Step 1 of 4</p>
+        </div>
+
+        <div class="onboard-step" data-step="1">
+          <div class="onboard-grid">
+            <div class="onboard-copy">
+              <h1 class="display" id="onboardWelcomeHeading" tabindex="-1">
+                <span id="welcomeWord" class="welcome-word">Welcome</span>
+              </h1>
+              <p class="lede">
+                Read every chat in your language. The other person's words stay exactly as they are.
+              </p>
+              <p class="hover-hint">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M6 3l12 9-5 .8 2.8 5.6-2.2 1.1-2.8-5.6L7 17.5V3Z" />
+                </svg>
+                Move your cursor over the greeting.
+              </p>
+              <label class="field onboard-field">
+                <span class="field-label">Language of this setup</span>
+                <select id="uiLanguageOnboard"></select>
+              </label>
+            </div>
+            <aside class="demo-panel" aria-label="Caption preview">
+              <div class="demo-head"><span class="demo-dot" aria-hidden="true"></span>TwoStrangers chat</div>
+              <div class="demo-thread">
+                <div class="demo-bubble">
+                  <p id="welcomeDemoOriginal" class="demo-original" lang="ja">こんにちは、はじめまして</p>
+                  <p class="demo-caption-row">
+                    <span id="welcomeDemoCaption" class="demo-caption" lang="en">Hi, nice to meet you</span>
+                  </p>
+                </div>
+              </div>
+            </aside>
+          </div>
+          <div class="onboard-actions">
+            <button id="onboardNext1" class="primary" type="button">Continue</button>
+            <button id="skipOnboarding" class="quiet" type="button">Skip to settings</button>
+          </div>
+        </div>
+
+        <div class="onboard-step" data-step="2" hidden>
+          <div class="onboard-head">
+            <h1 class="display" id="onboardLanguageHeading" tabindex="-1">What do you want to read?</h1>
+            <p class="lede">
+              Captions will be written in this language. The original message stays above your caption.
+            </p>
+          </div>
+          <div class="onboard-grid lang-grid">
+            <div class="lang-picker">
+              <label class="field">
+                <span class="field-label">Search languages</span>
+                <input
+                  id="onboardLangSearch"
+                  type="search"
+                  placeholder="Type a language, for example Japanese"
+                  autocomplete="off"
+                  aria-controls="onboardLangList"
+                />
+              </label>
+              <div id="onboardLangList" class="lang-list" role="radiogroup" aria-label="Caption language"></div>
+              <p id="onboardLangCount" class="sub small"></p>
+            </div>
+            <aside class="demo-panel demo-panel-large" aria-label="Caption preview">
+              <div class="demo-head"><span class="demo-dot" aria-hidden="true"></span>Preview</div>
+              <div class="demo-thread">
+                <div class="demo-bubble">
+                  <p id="onboardDemoOriginal" class="demo-original" lang="ja" dir="auto">
+                    こんにちは、はじめまして
+                  </p>
+                  <p class="demo-caption-row">
+                    <span
+                      id="onboardDemoCaption"
+                      class="demo-caption"
+                      lang="en"
+                      dir="auto"
+                      aria-live="polite"
+                    >Hi, nice to meet you</span>
+                  </p>
+                </div>
+              </div>
+            </aside>
+          </div>
+          <div class="onboard-actions">
+            <button id="onboardBack2" class="ghost" type="button">Back</button>
+            <button id="onboardNext2" class="primary" type="button">Continue</button>
+          </div>
+        </div>
+
+        <div class="onboard-step" data-step="3" hidden>
+          <div class="onboard-head">
+            <h1 class="display" id="onboardDownloadHeading" tabindex="-1">
+              One download. Then captions work offline.
+            </h1>
+            <p class="lede">
+              Translation runs on this computer, so the model has to be here. Nothing from your chats is
+              sent anywhere.
+            </p>
+          </div>
+          <div class="onboard-grid download-grid">
+            <div class="download-card">
+              <div class="size-line">
+                <strong id="onboardSize">About 900 MB</strong>
+                <span id="onboardSizeNote">one-time download</span>
+              </div>
+              <p id="onboardEngineNote" class="download-engine">
+                Recommended engine · one model for every language.
+              </p>
+              <ul class="facts">
+                <li id="onboardFactWhat">What it is: the translation model for all 39 languages.</li>
+                <li>Why: it lets this browser make captions without sending chats to a server.</li>
+                <li>When: only when you press the button. Never during a chat.</li>
+              </ul>
+            </div>
+            <aside class="privacy-panel">
+              <svg class="privacy-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 3l7 3v5.5c0 4.3-2.8 7.6-7 9.5-4.2-1.9-7-5.2-7-9.5V6l7-3Z" />
+                <path d="M9 12l2 2 4-4" />
+              </svg>
+              <p class="privacy-title">Your chats stay here.</p>
+              <p class="privacy-copy">No account, no upload. The model download is the only network use.</p>
+            </aside>
+          </div>
+          <div class="download-action">
+            <div class="download-buttons">
+              <button id="onboardDownloadBtn" class="primary" type="button">
+                Download now (about 900 MB)
+              </button>
+              <button id="onboardNext3" class="primary" type="button" hidden>Continue</button>
+              <button id="onboardDownloadLater" class="quiet" type="button">Download later</button>
+              <button id="onboardBack3" class="ghost" type="button">Back</button>
+            </div>
+            <div id="onboardProgressWrap" class="progress" hidden>
+              <div id="onboardProgress"></div>
+            </div>
+            <p id="onboardProgressText" class="sub" aria-live="polite"></p>
+            <p id="onboardDownloadError" class="status-error" hidden></p>
+            <p id="onboardSmallerNote" class="sub small">
+              Need a smaller download? You can switch to the lightweight option later in Settings.
+            </p>
+          </div>
+        </div>
+
+        <div class="onboard-step" data-step="4" hidden>
+          <div class="done-wrap">
+            <div class="done-mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+            </div>
+            <h1 class="display" id="onboardDoneHeading" tabindex="-1">You're all set.</h1>
+            <p id="doneLede" class="lede">
+              Captions will appear under incoming messages in English. The stranger's words stay untouched.
+            </p>
+            <div class="summary-card">
+              <div class="summary-row">
+                <span class="summary-key">Your captions</span>
+                <strong id="doneLanguage">English</strong>
+              </div>
+              <div class="summary-row">
+                <span class="summary-key">Download</span>
+                <strong id="doneDownload">Download later</strong>
+              </div>
+              <div class="summary-row">
+                <span class="summary-key">Where</span>
+                <strong>TwoStrangers chats</strong>
+              </div>
+            </div>
+            <div class="onboard-actions">
+              <button id="finish" class="primary" type="button">Open TwoStrangers</button>
+              <button id="reviewSettings" class="ghost" type="button">Review settings</button>
+            </div>
+            <p class="sub small">You can open this guide again from Settings.</p>
+          </div>
         </div>
       </section>
 
-      <section class="block">
-        <div class="block-head">
-          <div>
-            <h2>Interface language</h2>
-            <p class="sub">Language used by the extension. Your caption language is separate.</p>
-          </div>
-        </div>
-        <label class="field">
-          <span class="field-label">Extension language</span>
-          <select id="uiLanguage"></select>
-        </label>
-      </section>
-
-      <section class="block">
-        <div class="block-head">
-          <div>
-            <h2>Your language</h2>
-            <p class="sub">Captions are written in this language.</p>
-          </div>
-        </div>
-        <label class="field">
-          <span class="field-label">Read captions in</span>
-          <select id="target"></select>
-        </label>
-      </section>
-
-      <section class="block" id="rulesBlock">
-        <div class="block-head">
-          <div>
-            <h2>Caption start rule</h2>
-            <p class="sub">How captions start in each new chat. The toolbar then switches On / Off only.</p>
-          </div>
-        </div>
-        <div class="seg" role="radiogroup" aria-label="Caption start rule">
-          <label><input type="radio" name="mode" value="always" /><span>All messages</span></label>
-          <label><input type="radio" name="mode" value="only" /><span>Only these</span></label>
-          <label><input type="radio" name="mode" value="except" /><span>All except these</span></label>
-        </div>
-        <p id="modeNote" class="sub" style="margin-top: 12px"></p>
-
-        <div class="block-head" id="ruleHead" style="margin-top: 26px">
-          <div>
-            <h3>Countries</h3>
-            <p class="sub">Pick a language to add every country where it is main, or add a single country.</p>
-          </div>
-        </div>
-        <div class="combo" id="rulePicker">
-          <input
-            id="ruleInput"
-            type="text"
-            role="combobox"
-            aria-expanded="false"
-            aria-controls="ruleList"
-            aria-autocomplete="list"
-            aria-label="Add a language or country"
-            placeholder="Add a language or country"
-            autocomplete="off"
-            spellcheck="false"
-          />
-          <div id="ruleList" class="combo-list" role="listbox" aria-label="Languages and countries" hidden></div>
-        </div>
-        <div id="tags" class="tags" aria-live="polite"></div>
-        <div class="row between tags-foot">
-          <p id="tagCount" class="sub"></p>
-          <button id="clearAll" class="quiet" type="button">Clear all</button>
-        </div>
-      </section>
-
-      <section class="block" id="engineBlock">
-        <div class="block-head">
-          <div>
-            <h2>Translation engine</h2>
-            <p class="sub">Both engines run on this device. Chat text never leaves the browser.</p>
-          </div>
+      <div id="settingsPage" class="settings" hidden>
+        <div class="settings-intro">
+          <h1 class="display" id="settingsHeading" tabindex="-1">Caption settings</h1>
+          <p class="lede">Choose what you read and what gets downloaded. Everything saves as you change it.</p>
         </div>
 
         <div id="readiness" class="status-line" role="status">
@@ -116,110 +228,218 @@
         </div>
         <p id="testOut" class="output muted hide" aria-live="polite"></p>
 
-        <div class="engines" role="radiogroup" aria-label="Translation engine">
-          <label class="engine-row">
-            <input type="radio" name="engine" value="transformers" />
-            <div class="engine-copy">
-              <div class="engine-title">
-                <strong>Transformers.js</strong>
-                <span class="pill good">Recommended · Best quality</span>
-              </div>
-              <p class="sub">NLLB-200: 600M default or 1.3B higher quality. Runs on CPU; WebGPU makes it faster.</p>
-              <p id="gpuBadge" class="engine-note">Checking WebGPU…</p>
-            </div>
-          </label>
-          <label class="engine-row">
-            <input type="radio" name="engine" value="bergamot" />
-            <div class="engine-copy">
-              <div class="engine-title">
-                <strong>Bergamot</strong>
-                <span class="pill">Lightest fallback</span>
-              </div>
-              <p class="sub">Small packs for very low-end machines where NLLB is too heavy.</p>
-            </div>
-          </label>
-        </div>
-
-        <div id="bergamotPanel" class="engine-panel">
-          <div class="panel-head">
-            <div>
-              <h3>Language packs</h3>
-              <p class="sub">Downloads both directions for every allowed language. Pairs without English pivot through it.</p>
-            </div>
-            <div class="panel-actions">
-              <span id="packCount" class="sub mono"></span>
-              <button id="clearCache" class="ghost compact" type="button" hidden>Clear cache</button>
-              <button id="downloadMissing" class="primary compact" type="button">Download</button>
-            </div>
+        <section class="settings-section" id="captionsBlock">
+          <div class="section-head">
+            <h2>What you read</h2>
+            <p class="sub">These two choices shape every caption.</p>
           </div>
-          <div id="packRows" class="pack-list"></div>
-          <div id="packProgressWrap" class="progress hide"><div id="packProgress"></div></div>
-          <p id="packStatus" class="sub status-error hide" aria-live="polite"></p>
-        </div>
 
-        <div id="runtimePanel" class="engine-panel hide">
-          <div class="panel-head">
-            <div>
-              <div class="panel-title">
-                <h3>Model</h3>
-                <span id="tfDevice" class="pill mono" hidden>Device: checking…</span>
-              </div>
-              <p id="tfModelSub" class="sub">NLLB-200 distilled 600M · quantized ONNX. The default; fastest.</p>
-            </div>
-          </div>
-          <div class="engines model-choice" role="radiogroup" aria-label="NLLB model quality">
-            <label class="engine-row">
-              <input type="radio" name="tfModel" value="600m" />
-              <div class="engine-copy">
-                <div class="engine-title">
-                  <strong>Standard</strong>
-                  <span class="pill">Default</span>
-                </div>
-                <p class="sub">600M · about 900 MB · fastest, best on CPU-only machines.</p>
-              </div>
+          <div class="panel">
+            <label class="field">
+              <span class="field-label">Captions appear in</span>
+              <select id="target"></select>
             </label>
-            <label class="engine-row">
-              <input type="radio" name="tfModel" value="1.3b" />
-              <div class="engine-copy">
-                <div class="engine-title">
-                  <strong>Higher quality</strong>
-                  <span class="pill good">1.3B</span>
+            <p class="field-help">The original message always stays above your caption.</p>
+          </div>
+
+          <fieldset class="mode-field">
+            <legend>When captions start</legend>
+            <div class="choice-list">
+              <label class="choice">
+                <input type="radio" name="mode" value="always" />
+                <span class="choice-body">
+                  <strong>Everywhere</strong>
+                  <span>In every chat, captions start on.</span>
+                </span>
+              </label>
+              <label class="choice">
+                <input type="radio" name="mode" value="only" />
+                <span class="choice-body">
+                  <strong>Only some countries</strong>
+                  <span>Captions stay off unless the chat is from a country you choose.</span>
+                </span>
+              </label>
+              <label class="choice">
+                <input type="radio" name="mode" value="except" />
+                <span class="choice-body">
+                  <strong>Everywhere except some countries</strong>
+                  <span>Captions start on, but stay off for countries you choose.</span>
+                </span>
+              </label>
+            </div>
+            <p id="modeNote" class="sub" aria-live="polite"></p>
+          </fieldset>
+
+          <div id="ruleHead" class="rule-head">
+            <h3>Countries</h3>
+            <p class="sub">Add a language to include every country where it is spoken, or add one country.</p>
+          </div>
+          <div class="combo" id="rulePicker">
+            <input
+              id="ruleInput"
+              type="text"
+              role="combobox"
+              aria-expanded="false"
+              aria-controls="ruleList"
+              aria-autocomplete="list"
+              aria-label="Add a language or country"
+              placeholder="Add a language or country"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <div id="ruleList" class="combo-list" role="listbox" aria-label="Languages and countries" hidden></div>
+          </div>
+          <div id="tags" class="tags" aria-live="polite"></div>
+          <div class="row between tags-foot">
+            <p id="tagCount" class="sub"></p>
+            <button id="clearAll" class="quiet" type="button">Clear all</button>
+          </div>
+        </section>
+
+        <section class="settings-section" id="engineBlock">
+          <div class="section-head">
+            <h2>Download &amp; storage</h2>
+            <p class="sub">
+              Translation runs on this computer. Download once; after that it works offline.
+            </p>
+          </div>
+
+          <p class="field-label">How much can your computer handle?</p>
+          <div class="engines" role="radiogroup" aria-label="Translation engine">
+              <label class="engine-row">
+                <input type="radio" name="engine" value="transformers" />
+                <div class="engine-copy">
+                  <div class="engine-title">
+                    <strong>Recommended</strong>
+                    <span class="pill good">Best quality</span>
+                  </div>
+                  <p class="engine-tech">NLLB-200 · Transformers.js</p>
+                  <p class="sub">
+                    One model for every language. About 900 MB. Runs on this computer; never uploads a
+                    chat.
+                  </p>
+                  <p id="gpuBadge" class="engine-note">Checking WebGPU…</p>
                 </div>
-                <p class="sub">1.3B · about 1.7 GB · better translations; best with WebGPU.</p>
+              </label>
+              <label class="engine-row">
+                <input type="radio" name="engine" value="bergamot" />
+                <div class="engine-copy">
+                  <div class="engine-title">
+                    <strong>Lightweight</strong>
+                    <span class="pill">Small download</span>
+                  </div>
+                  <p class="engine-tech">Bergamot</p>
+                  <p class="sub">
+                    Small packs per language, about 15–40 MB each. More literal, close to
+                    word-for-word, and more likely to make mistakes than Recommended. For older or
+                    slower computers.
+                  </p>
+                </div>
+              </label>
+          </div>
+
+          <div id="runtimePanel" class="engine-panel hide">
+            <div class="panel-head">
+              <div>
+                <div class="panel-title">
+                  <h3>Quality</h3>
+                  <span id="tfDevice" class="pill mono" hidden>Running on CPU</span>
+                </div>
+                <p id="tfModelSub" class="sub">
+                  NLLB-200 600M · about 900 MB. Good for most chats.
+                </p>
               </div>
+            </div>
+            <div class="engines model-choice" role="radiogroup" aria-label="NLLB model quality">
+              <label class="engine-row">
+                <input type="radio" name="tfModel" value="600m" />
+                <div class="engine-copy">
+                  <div class="engine-title">
+                    <strong>Standard</strong>
+                    <span class="pill">Default</span>
+                  </div>
+                  <p class="sub">About 900 MB · fast and good for most chats.</p>
+                </div>
+              </label>
+              <label class="engine-row">
+                <input type="radio" name="tfModel" value="1.3b" />
+                <div class="engine-copy">
+                  <div class="engine-title">
+                    <strong>Higher quality</strong>
+                    <span class="pill good">1.3B</span>
+                  </div>
+                  <p class="sub">About 1.7 GB · better wording; use it if your computer has room.</p>
+                </div>
+              </label>
+            </div>
+            <p id="tfModelNote" class="engine-note">Checking hardware…</p>
+            <div class="model-actions">
+              <button id="tfDownload" class="primary" type="button">Download model</button>
+              <button id="tfDelete" class="ghost" type="button" hidden>Remove downloaded model</button>
+            </div>
+            <div id="tfProgressWrap" class="progress" hidden><div id="tfProgress"></div></div>
+            <p id="tfStatus" class="sub status-error hide" aria-live="polite"></p>
+          </div>
+
+          <div id="bergamotPanel" class="engine-panel hide">
+            <div class="panel-head">
+              <div>
+                <h3>Language packs</h3>
+                <p class="sub">
+                  Downloads both directions for every allowed language. Pairs without English pivot
+                  through it.
+                </p>
+              </div>
+              <div class="panel-actions">
+                <span id="packCount" class="sub mono"></span>
+                <button id="clearCache" class="ghost compact" type="button" hidden>Clear cache</button>
+                <button id="downloadMissing" class="primary compact" type="button">Download</button>
+              </div>
+            </div>
+            <div id="packRows" class="pack-list"></div>
+            <div id="packProgressWrap" class="progress" hidden><div id="packProgress"></div></div>
+            <p id="packStatus" class="sub status-error hide" aria-live="polite"></p>
+          </div>
+        </section>
+
+        <section class="settings-section" id="pageBlock">
+          <div class="section-head">
+            <h2>The toolbar</h2>
+            <p class="sub">It sits above the chat and switches captions on or off for one chat.</p>
+          </div>
+          <div class="panel">
+            <label class="check">
+              <input id="showToolbar" type="checkbox" />
+              <span>Show the floating toolbar</span>
+            </label>
+            <p id="injection" class="sub small">Checking the page script…</p>
+          </div>
+        </section>
+
+        <section class="settings-section" id="interfaceBlock">
+          <div class="section-head">
+            <h2>Interface language</h2>
+            <p class="sub">
+              Changes this settings page only. Captions stay in the language you chose above.
+            </p>
+          </div>
+          <div class="panel">
+            <label class="field">
+              <span class="field-label">Settings language</span>
+              <select id="uiLanguage"></select>
             </label>
           </div>
-          <p id="tfModelNote" class="engine-note">Checking hardware…</p>
-          <div class="model-actions">
-            <button id="tfDownload" class="primary" type="button">Download model</button>
-            <button id="tfDelete" class="ghost" type="button" hidden>Clear model cache</button>
-          </div>
-          <div id="tfProgressWrap" class="progress hide"><div id="tfProgress"></div></div>
-          <p id="tfStatus" class="sub status-error hide" aria-live="polite"></p>
-        </div>
-      </section>
+        </section>
 
-      <section class="block">
-        <div class="block-head">
-          <div>
-            <h2>On the page</h2>
-            <p class="sub">The floating toolbar sits above the chat. Collapse it with the chevron when you don't need it.</p>
-          </div>
-        </div>
-        <label class="check">
-          <input id="showToolbar" type="checkbox" />
-          <span>Show the floating toolbar</span>
-        </label>
-      </section>
-
-      <footer class="block">
-        <p class="sub">
-          Bergamot and Transformers.js run on this device. Models download only when you press a download button, and
-          chat messages never leave the browser. Country and language names come from your browser's own locale data.
-        </p>
-        <p class="sub small" id="injection" style="margin-top: 8px">Checking the page script…</p>
-        <p class="sub small" style="margin-top: 8px">Not affiliated with TwoStrangers · v0.1.0</p>
-      </footer>
+        <footer class="site-foot">
+          <p class="sub">
+            Captions are made on this computer. The model downloads only when you press a download
+            button, and chat messages never leave the browser. Country and language names come from your
+            browser.
+          </p>
+          <p class="sub small">Not affiliated with TwoStrangers · v0.1.0</p>
+        </footer>
+      </div>
     </main>
 
     <script src="options.js"></script>
