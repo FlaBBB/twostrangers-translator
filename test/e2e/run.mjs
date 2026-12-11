@@ -540,13 +540,22 @@ try {
     "first visit opens the setup guide",
     await options.locator('.onboard-step[data-step="1"]').isVisible(),
   );
+  await options.mouse.move(0, 0);
+  await options.waitForTimeout(350);
   const welcomeBefore = await options.locator("#welcomeWord").textContent();
   await options.locator("#welcomeWord").hover();
-  await options.waitForTimeout(320);
-  check(
-    "the welcome word changes on hover",
-    (await options.locator("#welcomeWord").textContent()) !== welcomeBefore,
-  );
+  let welcomeChanged = false;
+  try {
+    await options.waitForFunction(
+      (before) => document.querySelector("#welcomeWord")?.textContent !== before,
+      welcomeBefore,
+      { timeout: 2000 },
+    );
+    welcomeChanged = true;
+  } catch {
+    // The check below reports the timeout without aborting the rest of the suite.
+  }
+  check("the welcome word changes on hover", welcomeChanged);
   await options.locator("#onboardNext1").click();
   check(
     "the guide asks for the reading language",
