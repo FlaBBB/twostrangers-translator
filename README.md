@@ -13,7 +13,7 @@ Translation runs fully on-device through one of two local engines:
 
 - Adds a small caption under each incoming message, in the language you read.
 - Leaves the stranger's text exactly as written — no replacement, no rewriting.
-- Lets you choose when captions appear on their own: always, only for certain countries, or all except them. Picking a language adds every country where it is main, as removable tags.
+- Lets you choose when captions appear on their own: always, only for certain countries, or all except them. Picking a language adds every country where it is main, as removable tags. Those rules also decide which language packs the one-click download fetches.
 - Gives each chat a one-click override (`Auto → On → Off`) from a draggable toolbar that resets when you meet someone new.
 - Opens a draggable translation bar: your language → the stranger's, both changeable, with copy and insert-into-chat.
 - Adds `+` to a message that was skipped, to translate just that one; `!` when the language is outside the 39 supported tags.
@@ -25,7 +25,7 @@ Nothing downloads during a chat. The first run is:
 
 1. Open settings.
 2. Pick an engine.
-3. Download the packs or model you need.
+3. Choose which messages to translate — everything, only some countries, or all except some — then download every pack those rules allow in one click. Directions Bergamot has no release for are shown as unavailable and skipped.
 
 Until that download exists:
 
@@ -65,7 +65,7 @@ The extension is not published to the Chrome Web Store.
 |---|---|
 | Toolbar (page, draggable) | Mounts on every page of the site. `Auto` / `On` / `Off` for this chat, open the translation bar, open settings. When packs are missing it reads **Download packs** and points at settings. Collapse it with the chevron; collapsed it shows the app icon, and both position and state are remembered. |
 | Translation bar | Your language → theirs, swap, translate, copy, insert into the composer. If the pair's pack is not downloaded it explains that and links to settings instead of starting a download. |
-| Options (icon click) | Engine choice, readiness banner, per-language pack manager (download / progress / delete), Transformers.js model manager with WebGPU badge, target language, auto mode, country picker, toolbar switch. |
+| Options (icon click) | Engine choice, readiness line, caption rules that scope the packs, one-click download of every allowed pack with progress, Clear cache, Transformers.js model manager with WebGPU badge, target language, country picker, toolbar switch. |
 | Caption | `JP Hello there` — the badge shows why it translated (country, or `•` forced). Missing packs render a red notice plus **Open Settings**. |
 
 ## How it works
@@ -98,7 +98,7 @@ flowchart LR
 
 ### Bergamot
 
-Mozilla's [translation model registry](https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/db/models.json) is the source of truth. Each direction picks the release entry preferring `base-memory` → `base` → `tiny`. Files (model, shortlist, vocab) are downloaded as `.gz`, decompressed with `DecompressionStream`, hash-checked, and stored decompressed in Cache Storage (`ts-bergamot-v1`). The WASM worker is shipped in `dist/bergamot/` and loaded from the extension URL.
+Mozilla's [translation model registry](https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/db/models.json) is the source of truth. Each direction picks the release entry preferring `base-memory` → `base` → `tiny`. Files (model, shortlist, vocab) are downloaded as `.gz`, decompressed with `DecompressionStream`, hash-checked, and stored decompressed in Cache Storage (`ts-bergamot-v1`). The WASM worker is shipped in `dist/bergamot/` and loaded from the extension URL. The download set is derived from the caption rules; directions without a release are listed as unavailable and skipped so they never block the rest of the batch.
 
 Pairs without English pivot through it (`ja → en → id`) and therefore need two packs. Traditional Chinese maps to Bergamot's `zh_hant`.
 
@@ -112,7 +112,7 @@ Offscreen documents in Chromium expose only a partial `chrome.runtime` (no `chro
 
 ## Supported languages
 
-39 tags: 38 base languages plus `zh-Hant`. Bergamot has released directions for all of them (via English where needed); NLLB covers all 39 through FLORES-200 codes. See [`src/languages.ts`](src/languages.ts), the single source of truth for the country picker, the reply-target default, Bergamot pivot logic, and FLORES codes.
+39 tags: 38 base languages plus `zh-Hant`. Bergamot publishes a release for every target language and most source directions; where a needed direction has no release (for example Croatian→English), the pack is shown as unavailable and skipped instead of blocking the batch. NLLB covers all 39 through FLORES-200 codes. See [`src/languages.ts`](src/languages.ts), the single source of truth for the country picker, the reply-target default, Bergamot pivot logic, and FLORES codes.
 
 ## Tests
 
@@ -123,7 +123,7 @@ bun run test:live   # live site smoke test
 bun run test:all    # all three
 ```
 
-Current status: **78 unit, 67 browser, 6 live — all passing.** Details in [TEST-REPORT.md](TEST-REPORT.md).
+Current status: **78 unit, 71 browser, 6 live — all passing.** Details in [TEST-REPORT.md](TEST-REPORT.md).
 
 The E2E suite loads the real extension into Chromium and drives a local replica of the site (`test/site/`). A page-local `ts:fake` flag swaps in a deterministic engine, including "downloadable / not downloaded" modes for the gate. Run the replica by hand:
 

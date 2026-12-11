@@ -270,15 +270,21 @@ async function downloadBergamot(dirs: string[], report: Progress): Promise<void>
     }
   }
 
-  const plans = dirs.map((dir) => {
+  // Unsupported directions must not abort the batch: skip them and keep going.
+  const plans: { dir: string; entry: RegEntry; parts: { part: string; file: RegFile }[] }[] = [];
+  for (const dir of dirs) {
     const entry = pickEntry(registry, dir);
-    if (!entry) throw new Error(`Bergamot has no released model for ${dir}.`);
+    if (!entry) continue;
     const parts = partsFor(entry);
-    if (!parts.some((part) => part.part === "model") || !parts.some((part) => part.part === "shortlist")) {
-      throw new Error(`The Bergamot model for ${dir} is incomplete.`);
-    }
-    return { dir, entry, parts };
-  });
+    const complete =
+      parts.some((part) => part.part === "model") && parts.some((part) => part.part === "shortlist");
+    if (!complete) continue;
+    plans.push({ dir, entry, parts });
+  }
+  if (plans.length === 0) {
+    report(1, "Nothing to download");
+    return;
+  }
 
   const weightOf = (part: { part: string; file: RegFile }) =>
     part.part === "model" && part.file.uncompressedSize

@@ -64,6 +64,12 @@ await options.locator(".combo-opt", { hasText: "English" }).first().click();
 await options.locator("#ruleInput").fill("Brazil");
 await options.locator(".combo-opt", { hasText: "Brazil" }).first().click();
 await options.keyboard.press("Escape");
+if (await options.locator("#downloadMissing").isVisible()) {
+  await options.locator("#downloadMissing").click();
+  await options.waitForFunction(() =>
+    /^Translations ready/.test(document.querySelector("#readinessTitle")?.textContent ?? ""),
+  );
+}
 await options.evaluate(() => {
   if (document.activeElement) document.activeElement.blur();
   window.scrollTo(0, 0);

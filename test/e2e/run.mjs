@@ -291,11 +291,11 @@ try {
   check("options offers both engines", (await options.locator('input[name=engine]').count()) === 2);
   check(
     "warning before any download",
-    /won't work yet/i.test((await options.locator("#readinessTitle").textContent()) ?? ""),
+    /translation is off/i.test((await options.locator("#readinessTitle").textContent()) ?? ""),
   );
   check(
     "GPU requirement explained",
-    /WebGPU/.test((await options.locator(".engine-card", { hasText: "Transformers.js" }).textContent()) ?? ""),
+    /WebGPU/.test((await options.locator(".engine-row", { hasText: "Transformers.js" }).textContent()) ?? ""),
   );
   check(
     "WebGPU badge reports the truth",
@@ -303,20 +303,16 @@ try {
   );
   check(
     "packs are not downloaded yet",
-    /not downloaded/i.test((await options.locator("#packRows").textContent()) ?? ""),
+    /^0\//.test((await options.locator("#packCount").textContent()) ?? ""),
   );
 
-  await options
-    .locator("#packRows .pack-row")
-    .first()
-    .getByRole("button", { name: "Download" })
-    .click();
+  await options.locator("#downloadMissing").click();
   await options.waitForFunction(() =>
-    /^Ready/.test(document.querySelector("#readinessTitle")?.textContent ?? ""),
+    /^Translations ready/i.test(document.querySelector("#readinessTitle")?.textContent ?? ""),
   );
   check(
     "downloading a pack turns the banner green",
-    /^Ready/.test((await options.locator("#readinessTitle").textContent()) ?? ""),
+    /^Translations ready/i.test((await options.locator("#readinessTitle").textContent()) ?? ""),
   );
 
   await options.locator("#testTranslation").click();
@@ -334,15 +330,15 @@ try {
   );
   check(
     "Transformers shows a model warning",
-    /won't work yet/i.test((await options.locator("#readinessTitle").textContent()) ?? ""),
+    /translation is off/i.test((await options.locator("#readinessTitle").textContent()) ?? ""),
   );
   await options.locator("#tfDownload").click();
   await options.waitForFunction(() =>
-    /^Ready/.test(document.querySelector("#readinessTitle")?.textContent ?? ""),
+    /^Translations ready/i.test(document.querySelector("#readinessTitle")?.textContent ?? ""),
   );
   check(
     "model download makes Transformers ready",
-    /^Ready/.test((await options.locator("#readinessTitle").textContent()) ?? ""),
+    /^Translations ready/i.test((await options.locator("#readinessTitle").textContent()) ?? ""),
   );
   check(
     "active device is reported",
@@ -351,6 +347,26 @@ try {
   await options.locator('input[name=engine][value="bergamot"]').check();
   await options.waitForFunction(
     () => !document.querySelector("#bergamotPanel")?.classList.contains("hide"),
+  );
+
+  await options.locator('input[name=mode][value="only"]').check();
+  await options.locator("#ruleInput").click();
+  await options.locator("#ruleInput").fill("Japan");
+  await options.locator('.combo-opt', { hasText: "Japan" }).first().click();
+  await options.waitForTimeout(150);
+  check(
+    "caption rules scope the pack list",
+    (await options.locator(".pack-chip").count()) === 1 &&
+      /Japanese/.test((await options.locator("#packRows").textContent()) ?? ""),
+  );
+  options.once("dialog", (dialog) => dialog.accept());
+  await options.locator("#clearCache").click();
+  await options.waitForFunction(() =>
+    /^0\/1 pack/.test(document.querySelector("#packCount")?.textContent ?? ""),
+  );
+  check(
+    "clearing packs marks the allowed language missing",
+    /^Download 1 pack/.test((await options.locator("#downloadMissing").textContent()) ?? ""),
   );
 
   await options.locator('input[name=mode][value="only"]').check();
@@ -384,9 +400,9 @@ try {
     "a single country can be added",
     (await options.locator(".tag", { hasText: "Brazil" }).count()) === 1,
   );
-  await options.locator("#ruleInput").fill("Japan");
-  const japanRows = await options.locator(".combo-opt", { hasText: "Japan" }).count();
-  check("typing filters the list", japanRows >= 1, `${japanRows} rows`);
+  await options.locator("#ruleInput").fill("Chile");
+  const chileRows = await options.locator(".combo-opt", { hasText: "Chile" }).count();
+  check("typing filters the list", chileRows >= 1, `${chileRows} rows`);
 
   await options.locator("#showToolbar").uncheck();
   await page.locator(".ts-toolbar").waitFor({ state: "detached", timeout: 4000 });
@@ -394,6 +410,33 @@ try {
   await options.locator("#showToolbar").check();
   await page.locator(".ts-toolbar").waitFor({ timeout: 4000 });
   check("settings restores the toolbar", (await page.locator(".ts-toolbar").count()) === 1);
+
+  await options.evaluate(() =>
+    localStorage.setItem(
+      "ts:fake",
+      JSON.stringify({ downloadable: true, supportedDirs: ["ja-en"] }),
+    ),
+  );
+  await options.reload();
+  await options.waitForFunction(
+    () => document.querySelector("#readinessTitle")?.textContent !== "Checking downloads…",
+  );
+  await options.locator('input[name=mode][value="always"]').check();
+  await options.waitForFunction(() =>
+    /^0\/1 pack/.test(document.querySelector("#packCount")?.textContent ?? ""),
+  );
+  check(
+    "unavailable languages do not block the download",
+    /^Download 1 pack/.test((await options.locator("#downloadMissing").textContent()) ?? ""),
+  );
+  await options.locator("#downloadMissing").click();
+  await options.waitForFunction(() =>
+    /^Translations ready/.test(document.querySelector("#readinessTitle")?.textContent ?? ""),
+  );
+  check(
+    "bulk download completes with unavailable languages present",
+    /^Translations ready/.test((await options.locator("#readinessTitle").textContent()) ?? ""),
+  );
 
   const injection = await options.locator("#injection").textContent();
   check("options reports where the toolbar is active", !/not seen yet/i.test(injection ?? ""), injection ?? "");

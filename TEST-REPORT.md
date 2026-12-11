@@ -18,7 +18,7 @@ Chrome 151 stable ignores `--load-extension`, so extension-loading tests use Pla
 | Suite | Command | Result |
 |---|---|---|
 | Unit | `bun run test` | **78 passed** |
-| Browser E2E | `bun run test:e2e` | **67 passed** |
+| Browser E2E | `bun run test:e2e` | **71 passed** |
 | Live smoke | `bun run test:live` | **6 passed** |
 
 ### Unit coverage
@@ -50,7 +50,7 @@ Chrome 151 stable ignores `--load-extension`, so extension-loading tests use Pla
 11. The toolbar drags and remembers its position (`ts:toolbar.pos`).
 11b. The toolbar collapses to the app icon, the icon loads from the extension, it stays collapsed after a reload, and expands again.
 11c. The settings switch hides the toolbar live and restores it.
-12. Options: both engine cards; warning banner before any download; WebGPU requirement copy and live badge; packs listed as not downloaded; per-language **Download** flips the banner to `Ready`; **Test translation** runs locally; switching to Transformers.js shows the model warning and a fake model download flips it to `Ready` with a device badge; switching back restores Bergamot. Country picker still opens upward, filters while typing, adds a language's countries as tags, removes tags with ×, and adds a single country.
+12. Options: both engine cards; warning before any download; WebGPU requirement copy and live badge; packs listed as not downloaded; one bulk **Download N packs** flips the banner to `Ready`; **Test translation** runs locally; switching to Transformers.js shows the model warning and a fake model download flips it to `Ready` with a device badge; switching back restores Bergamot. Changing the caption rules to Only Japan narrows the pack list to one language, Clear cache removes the packs and the language becomes missing again, and unavailable directions do not block the batch. Country picker still opens upward, filters while typing, adds a language's countries as tags, removes tags with ×, and adds a single country.
 13. No console or page errors across the run.
 
 ## Manual real-engine validation
@@ -64,6 +64,7 @@ Beyond the fake-engine suites, the real Bergamot path was exercised in Playwrigh
 | WASM worker init + model load in offscreen | succeeded under MV3 CSP with `wasm-unsafe-eval` |
 | `ts:engine:translate` ja→en for `こんにちは` | `hello` |
 | Full chat caption path, no fakes (`?real=1` replica) | toolbar `Auto`, caption `hello`, original untouched |
+| Real batch containing an unavailable direction (Japan + Croatia) | Croatian shown as `Unavailable`; scope required only `ja-en`; **Download 1 pack** → `1/1 pack`, `Translations ready`, no error toast, **Clear cache** visible |
 
 Two issues were found and fixed during this validation:
 

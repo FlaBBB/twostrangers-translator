@@ -258,6 +258,7 @@ type FakeConfig = {
   notDownloaded?: boolean | string[];
   engine?: EngineKind;
   webgpu?: boolean;
+  supportedDirs?: string[];
 };
 
 export class FakeEngine implements EngineManager {
@@ -344,7 +345,7 @@ export class FakeEngine implements EngineManager {
   }
 
   async listDirs(): Promise<string[]> {
-    return [];
+    return this.config.supportedDirs ?? [];
   }
 
   async webgpu(): Promise<boolean> {
