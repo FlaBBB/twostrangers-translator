@@ -517,19 +517,59 @@ const bergamot = new Bergamot();
 let tfPipeline: { dispose?: () => void } | null = null;
 let tfPipelineDevice: "webgpu" | "wasm" | null = null;
 let webgpuProbe: Promise<boolean> | null = null;
+let webgpuDisabled = false;
+
+function disableWebgpu() {
+  webgpuDisabled = true;
+  webgpuProbe = Promise.resolve(false);
+}
 
 function hasWebgpu(): Promise<boolean> {
+  if (webgpuDisabled) return Promise.resolve(false);
   webgpuProbe ??= (async () => {
     try {
-      const gpu = (navigator as unknown as { gpu?: { requestAdapter(): Promise<unknown> } }).gpu;
+      const gpu = (
+        navigator as unknown as {
+          gpu?: {
+            requestAdapter(): Promise<{
+              requestDevice?: () => Promise<{ destroy?: () => void }>;
+            } | null>;
+          };
+        }
+      ).gpu;
       if (!gpu) return false;
-      return (await gpu.requestAdapter()) !== null;
+      const adapter = await gpu.requestAdapter();
+      if (!adapter) return false;
+      // An adapter object is not enough: ORT needs a device, and on some
+      // machines adapter creation succeeds while device creation fails.
+      if (typeof adapter.requestDevice === "function") {
+        const device = await adapter.requestDevice().catch(() => null);
+        if (!device) return false;
+        try {
+          device.destroy?.();
+        } catch {
+          /* ignore a lost probe device */
+        }
+      }
+      return true;
     } catch {
       return false;
     }
   })();
   return webgpuProbe;
 }
+
+// ORT can reject an adapter internally even when the awaited call is caught.
+// Never surface that as an extension error; fall back to WASM instead.
+window.addEventListener("unhandledrejection", (event) => {
+  const message = String(
+    (event.reason as { message?: string } | undefined)?.message ?? event.reason ?? "",
+  );
+  if (/no available adapters|webgpu/i.test(message)) {
+    disableWebgpu();
+    event.preventDefault();
+  }
+});
 
 async function tfCacheUrls(): Promise<string[]> {
   const cache = await caches.open(TF_CACHE);
@@ -566,8 +606,10 @@ async function ensurePipeline(): Promise<TranslateFn> {
     tfPipelineDevice = device;
   } catch (error) {
     if (device === "webgpu") {
+      disableWebgpu();
       tfPipeline = await attempt("wasm");
       tfPipelineDevice = "wasm";
+      void syncState({ downloaded: true, device: "wasm" });
     } else {
       throw error;
     }
@@ -616,6 +658,7 @@ async function downloadModel(report: Progress): Promise<void> {
       instance = await run(device);
     } catch (error) {
       if (device !== "webgpu") throw error;
+      disableWebgpu();
       device = "wasm";
       instance = await run("wasm");
     }

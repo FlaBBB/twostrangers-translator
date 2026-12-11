@@ -107,7 +107,7 @@ Pairs without English pivot through it (`ja → en → id`) and therefore need t
 
 ### Transformers.js
 
-`Xenova/nllb-200-distilled-600M` with quantized ONNX weights: `q8` on the CPU/WASM path (~912 MB in the browser cache) and `q4f16` when WebGPU is available. `onnxruntime-web` files are shipped in `dist/ort/` and wired through `env.backends.onnx.wasm.wasmPaths`. The model lives in the browser's `transformers-cache`; translation verifies the cache before loading and refuses to fetch when it is missing.
+`Xenova/nllb-200-distilled-600M` with quantized ONNX weights: `q8` on the CPU/WASM path (~912 MB in the browser cache) and `q4f16` when WebGPU is available. The probe also creates a device; if ORT still rejects the adapter, the engine switches to WASM and the adapter rejection is not surfaced as an extension error. `onnxruntime-web` files are shipped in `dist/ort/` and wired through `env.backends.onnx.wasm.wasmPaths`. The model lives in the browser's `transformers-cache`; translation verifies the cache before loading and refuses to fetch when it is missing.
 
 ### Offscreen constraints
 

@@ -591,6 +591,7 @@ async function renderReadiness() {
 
 async function refreshDownloads() {
   downloaded = await engine.downloaded();
+  gpu = await engine.webgpu();
   const storedPacks = (await chrome.storage.local.get("tsBergamotPacks")) as {
     tsBergamotPacks?: Record<string, { bytes?: number }>;
   };

@@ -92,7 +92,7 @@ Two fixes came out of this run:
 - `env.allowLocalModels` and `env.allowRemoteModels` both false makes the library refuse to build a pipeline even when files are cached. Remote resolution stays enabled, but `env.fetch` is wrapped so that it rejects with `MODEL_NOT_CACHED` outside an explicit download. Translation therefore cannot silently fetch weights.
 - The translation pipeline is a callable, not an object with `.run()`. The offscreen client now calls it directly.
 
-`q4f16` on WebGPU remains unmeasured (no WebGPU adapter in headless Chromium); the file exists in the model repo and is selected when `navigator.gpu.requestAdapter()` resolves.
+`q4f16` on WebGPU remains unmeasured (no WebGPU adapter in headless Chromium); the file exists in the model repo and is selected when the adapter probe can create a device. If ORT still rejects the adapter, the engine switches to WASM, persists `device: wasm`, and the adapter rejection is suppressed instead of appearing as an extension error.
 
 ## Not covered
 
