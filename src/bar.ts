@@ -2,7 +2,7 @@ import { makeDraggable } from "./drag";
 import type { EngineManager } from "./engine";
 import { TARGETS } from "./languages";
 
-export type BarDefaults = { from: string; to: string };
+export type BarDefaults = { from: string; to: string; peer?: boolean };
 
 export type BarOptions = {
   engine: EngineManager;
@@ -270,8 +270,14 @@ export function createBar(options: BarOptions) {
   function applyDefaults(force = false) {
     const stored = readStored();
     const defaults = options.getDefaults();
+    const usePeerTarget = defaults.peer === true;
     let from = stored?.from ?? defaults.from;
-    let to = stored?.to ?? defaults.to;
+    // Once a stranger is known, their language wins over a target persisted
+    // from an earlier session. Manual changes still hold while the bar is open.
+    let to =
+      usePeerTarget && (force || !open)
+        ? defaults.to
+        : (stored?.to ?? defaults.to);
     if (!isValid(from)) from = isValid(defaults.from) ? defaults.from : "en";
     if (!isValid(to) || to === from) to = from === "en" ? "ja" : "en";
     if (force || !open) {

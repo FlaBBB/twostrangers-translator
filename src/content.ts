@@ -44,17 +44,22 @@ const bar = createBar({
   engine,
   getDefaults: () => {
     const target = settings.target;
-    const fallback =
-      session.peerLang && baseLang(session.peerLang) !== baseLang(target)
-        ? session.peerLang
-        : target === "en"
-          ? "ja"
-          : "en";
-    const to =
-      session.peerLang && baseLang(session.peerLang) !== baseLang(target)
-        ? session.peerLang
-        : replyTargetFor(session.country, fallback, target);
-    return { from: target, to };
+    const targetBase = baseLang(target);
+    const peerLang =
+      session.peerLang && baseLang(session.peerLang) !== targetBase ? session.peerLang : null;
+    const countryLangs = session.country
+      ? langsForCountry(session.country).filter((lang) => baseLang(lang) !== targetBase)
+      : [];
+    // A country with one supported language is the strongest signal; the
+    // detected peer language only decides genuinely multilingual countries.
+    const countryTo = countryLangs.length === 1 ? countryLangs[0]! : null;
+    const fallback = target === "en" ? "ja" : "en";
+    const to = countryTo ?? peerLang ?? replyTargetFor(session.country, fallback, target);
+    return {
+      from: target,
+      to,
+      peer: Boolean(countryLangs.length > 0 || peerLang),
+    };
   },
   onOpenSettings: openSettings,
   onInsert(text) {
@@ -118,7 +123,7 @@ function updateToolbar(error?: string) {
 function resetSession(country: string | null = null) {
   session = createSession();
   session.country = country;
-  bar.update();
+  bar.update(true);
   updateToolbar();
 }
 
@@ -340,7 +345,7 @@ async function handleMessage(row: HTMLElement, force = false) {
       ) {
         session.peerLang = found.lang;
         learnedNewLang = true;
-        bar.update();
+        bar.update(true);
         void chrome.storage.local.set({ tsLastPeerLang: found.lang }).catch(() => undefined);
       }
       return found;
@@ -456,7 +461,7 @@ function start(thread: HTMLElement) {
       if (country && !session.country) {
         session.country = country;
         document.documentElement.dataset.tsCountry = country;
-        bar.update();
+        bar.update(true);
         updateToolbar();
       }
       return;
@@ -547,7 +552,7 @@ function listenForSignals() {
       if (signal.country) {
         session.country = signal.country;
         document.documentElement.dataset.tsCountry = signal.country;
-        bar.update();
+        bar.update(true);
       }
     } else if (signal.type === "waiting" || signal.type === "next" || signal.type === "busy") {
       sessionActive = false;

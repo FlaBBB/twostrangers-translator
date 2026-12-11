@@ -17,8 +17,8 @@ Chrome 151 stable ignores `--load-extension`, so extension-loading tests use Pla
 
 | Suite | Command | Result |
 |---|---|---|
-| Unit | `bun run test` | **94 passed** |
-| Browser E2E | `bun run test:e2e` | **87 passed** |
+| Unit | `bun run test` | **100 passed** |
+| Browser E2E | `bun run test:e2e` | **96 passed** |
 | Live smoke | `bun run test:live` | **8 passed** |
 
 ### Unit coverage
@@ -50,7 +50,7 @@ Chrome 151 stable ignores `--load-extension`, so extension-loading tests use Pla
 9. Unsupported language shows `!`, never a caption; own messages are never captioned.
 9b. A late-mounted thread is adopted, a thread without `#thread` is found via its shell class, a `matched` signal readies the toolbar and carries `KR`, and the late thread receives captions.
 9c. **The newer full-page chat** (`.chat-page`, `.msg--them`, direct message text, no `.bubble`) is detected; its first and later messages receive captions, and the peer banner sets the `PY` country badge.
-10. Translation bar defaults to my language → the stranger's, translates, inserts into the composer, closes with ×; Escape leaves it open.
+10. Translation bar defaults to my language → the stranger's, follows an unambiguous peer country even when `ts:bar.langs` or a detected peer language says otherwise, refreshes an already-open bar when the match changes, translates, inserts into the composer, closes with ×; Escape leaves it open.
 11. The toolbar drags and remembers its position (`ts:toolbar.pos`).
 11b. The toolbar collapses to the app icon, the icon loads from the extension, it stays collapsed after a reload, and expands again.
 11c. The settings switch hides the toolbar live and restores it.

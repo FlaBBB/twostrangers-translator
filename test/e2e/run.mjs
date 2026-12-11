@@ -263,6 +263,18 @@ try {
     .waitFor({ timeout: 6000 });
   check("the new chat UI adopts later messages", true);
 
+  // The initial Japanese messages set peerLang=ja; Paraguay must still win.
+  await newChat.evaluate(() =>
+    localStorage.setItem("ts:bar.langs", JSON.stringify({ from: "en", to: "ja" })),
+  );
+  await newChat.locator('[aria-label="Open translation bar"]').click();
+  await newChat.locator(".ts-bar .panel.open").waitFor();
+  check(
+    "the bar target follows an unambiguous country over stored/peer language",
+    (await newChat.locator('.ts-bar select[aria-label="Translate to"]').inputValue()) === "es",
+  );
+  await newChat.locator(".ts-bar .close").click();
+
   // Typing stop frames and hidden .peer elements must not wipe the session.
   await newChat.evaluate(() => {
     window.postMessage(
@@ -304,6 +316,28 @@ try {
     "first Skip click keeps override active",
     (await newChat.locator(".ts-toolbar .label").textContent()) === "On",
   );
+  // The TO language must follow the match, not a stale ts:bar.langs value.
+  await newChat.evaluate(() =>
+    localStorage.setItem("ts:bar.langs", JSON.stringify({ from: "en", to: "ja" })),
+  );
+  await newChat.locator('[aria-label="Open translation bar"]').click();
+  await newChat.locator(".ts-bar .panel.open").waitFor();
+  check(
+    "the bar target follows the peer country on open",
+    (await newChat.locator('.ts-bar select[aria-label="Translate to"]').inputValue()) === "es",
+  );
+  await newChat.evaluate(() => {
+    const peer = document.querySelector(".peer");
+    if (peer) peer.textContent = "Connected to a stranger in 🇫🇷 France! Say hi!";
+  });
+  await newChat.waitForFunction(() => {
+    const bar = document.querySelector(".ts-bar");
+    return (
+      bar?.shadowRoot?.querySelector('select[aria-label="Translate to"]')?.value === "fr"
+    );
+  });
+  check("the bar target refreshes when the match changes", true);
+
   await newChat.evaluate(() => {
     document.querySelector(".chat-page")?.remove();
   });
