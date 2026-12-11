@@ -18,7 +18,7 @@ If a download is involved, also check free disk space and your internet connecti
 ## The interface is in the wrong language
 
 - Open settings and change **Interface language** to **Automatic (browser)** or to the language you want.
-- This only changes the extension UI. The language of translated captions is controlled separately by **Your language**.
+- This only changes this settings page. The language of translated captions is controlled separately by **Captions appear in** under **What you read**.
 - Arabic uses a right-to-left layout; long menu labels can wrap, but the controls remain usable.
 
 ## Installation problems
@@ -57,8 +57,8 @@ Check in this order:
 
 1. **Toolbar state** — switch it to On for the current chat.
 2. **Language** — if the stranger is already writing your language, no translation is needed.
-3. **Country rule** — the chat may have started Off because of **Only these** or **All except these**.
-4. **Model or pack** — settings must show the selected engine as ready. Translation is intentionally disabled until the required download exists.
+3. **Country rule** — the chat may have started Off because of **Only some countries** or **Everywhere except some countries**.
+4. **Model or pack** — the status card must say **Captions are ready**. Translation is intentionally disabled until the required download exists.
 5. **Unsupported language** — a `!` marker means the detected language is outside the 39 supported languages and writing variants.
 6. **Site layout** — refresh once and check for a newer release.
 
@@ -77,7 +77,7 @@ This is machine translation. It can miss slang, regional expressions, and contex
 
 ### A language is marked unsupported
 
-NLLB covers all 39 supported languages and writing variants. Bergamot only has packs for some directions. The settings page marks unavailable and one-way directions. Switch to Transformers.js if you need a language that Bergamot does not cover.
+NLLB covers all 39 supported languages and writing variants. Bergamot only has packs for some directions, and its wording is more literal and closer to word-for-word. The settings page marks unavailable and one-way directions. Switch to **Recommended** (Transformers.js) if you need a language that Bergamot does not cover or want more natural wording.
 
 ### The wrong language is detected
 
@@ -135,7 +135,7 @@ Translation can run without a network after the model or packs are downloaded. T
 
 ### Reset settings
 
-Open settings and change **Your language**, **Caption start rule**, or **Show the floating toolbar**. Settings save immediately.
+Open settings and change **Captions appear in**, **When captions start**, or **Show the floating toolbar**. Settings save immediately.
 
 ### Remove the extension
 

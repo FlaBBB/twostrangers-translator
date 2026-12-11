@@ -62,16 +62,24 @@ Translation happens locally in your browser. You do not create an account, and y
 
 The original Japanese messages remain visible. English captions appear inside each incoming bubble, and the floating toolbar sits at the bottom right. The toolbar is draggable and can be collapsed.
 
+### First setup
+
+<p align="center">
+  <img src="docs/onboarding.png" alt="The first-run welcome screen with a language picker and a sample Japanese message with an English caption" width="620" />
+</p>
+
+A four-step guide appears before the settings page on first install. It asks for the language of the guide, the language you want to read, explains the download before it starts, and finishes with a summary.
+
 ### Settings
 
 <details>
 <summary><strong>Open the settings screenshot</strong></summary>
 <p align="center">
-  <img src="docs/options.png" alt="Caption Translator settings showing interface language, caption language, caption rules, country selection, engine choice, and model downloads" width="620" />
+  <img src="docs/options.png" alt="Caption settings showing the ready state, caption language, when captions start, download and storage options, the toolbar switch, and the settings language" width="620" />
 </p>
 </details>
 
-The settings page is where you choose the interface language and caption language, define when captions start, and download the model or language packs. The screenshots use sample data from the local test page, not a real conversation.
+The settings page keeps the same choices in plain language: **What you read**, **Download & storage**, **The toolbar**, and **Interface language**. Everything saves as you change it. The screenshots use sample data from the local test page, not a real conversation.
 
 ## Compatibility
 
@@ -81,9 +89,6 @@ The settings page is where you choose the interface language and caption languag
 | **Microsoft Edge** | Not officially tested. It is Chromium-based and may work, but this project does not promise Edge support. |
 | **Firefox** | Not supported. It would need a separate implementation. |
 | **Safari** | Not supported. |
-| **Android / iOS browsers** | Not supported. Desktop browser extensions cannot be installed in the same way on mobile browsers. |
-| **Internet connection** | Required for TwoStrangers itself and for the initial model/pack download. Translation runs locally after the resources are downloaded. |
-| **Chrome Web Store** | Not listed. The extension is installed as an unpacked ZIP through Developer Mode. |
 
 Only desktop Chrome/Chromium is part of the supported test target. Do not install this on a browser where you are not comfortable enabling Developer Mode.
 
@@ -127,30 +132,30 @@ See [DEVELOPMENT.md](docs/DEVELOPMENT.md) for tests, the local replica, and rele
 
 ## First-time setup
 
-1. Click the extension icon to open settings. After installation, the options page may open automatically.
-2. Under **Interface language**, keep **Automatic (browser)** or choose one of the eight interface languages. This changes the extension UI only; it does not change the language of your captions.
-3. Under **Your language**, choose the language you want to read.
-4. Under **Caption start rule**, choose how captions should start in each new chat:
-   - **All messages** — captions start On everywhere.
-   - **Only these** — captions start On only in the countries you list.
-   - **All except these** — captions start On except in the countries you list.
-   You can add a language to include all countries where it is main, or add a single country. Each country appears as a removable tag.
-5. Under **Translation engine**, choose how translation runs.
-6. Press the download button for the model or language packs you need.
-7. Wait for the status to become ready. Use **Test translation** if it is available.
+1. Install the extension and open it. The four-step guide opens automatically; if it does not, click the extension icon and choose **Setup guide**.
+2. **Welcome.** Choose the language for the guide. Hover the greeting to see it change language, then press **Continue**.
+3. **What do you want to read?** Choose the language you want captions in. The preview shows the original message above your caption.
+4. **Download.** Read the size and what it is for before anything starts. Press **Download now**, or choose **Download later** and download it from Settings. Nothing downloads during a chat.
+5. **Done.** Press **Open TwoStrangers**, or **Review settings** to change something first.
+6. In Settings, **What you read** controls the caption language and when captions start:
+   - **Everywhere** — captions start on in every chat.
+   - **Only some countries** — captions stay off unless the chat is from a country you choose.
+   - **Everywhere except some countries** — captions start on, but stay off for countries you choose.
+   Add a language to include every country where it is spoken, or add one country. Each country appears as a removable tag.
+7. **Download & storage** holds the recommended model and the lightweight language packs. **The toolbar** switches the floating toolbar on or off. **Interface language** changes this settings page only.
 8. Open TwoStrangers. The floating toolbar appears on the site; its On/Off state starts from your rules for the current chat.
 
-Nothing downloads just because a chat starts. The toolbar, captions, and translation bar point you to the download action when something is missing.
+Settings save immediately. Nothing downloads just because a chat starts. When something is missing, the status card and the toolbar point to the download action.
 
 ### Which engine should I choose?
 
-Both options are local translation engines. NLLB-200 is a single, larger translation model; Bergamot uses small language-specific packs.
+Both options are local translation engines. NLLB-200 is a single, larger translation model; Bergamot uses small language-specific packs and produces more literal wording, closer to word-for-word.
 
-| Engine | Download | Best for | Notes |
+| Settings label | Download | Best for | Notes |
 |---|---:|---|---|
-| **Transformers.js — 600M** (default) | ~900 MB | Most people; good quality. | NLLB-200. Runs on CPU; WebGPU can make it faster. |
-| **Transformers.js — 1.3B** (optional) | ~1.7 GB | Better quality if you have more memory. | Best with WebGPU and plenty of free memory. Never selected automatically. |
-| **Bergamot** | ~15–40 MB per direction | Low-end machines or limited storage. | Smaller and lighter. Not every direction has a pack; unavailable directions are marked and skipped. |
+| **Recommended** — Standard (600M) | ~900 MB | Most people; good quality. | NLLB-200 through Transformers.js. Runs on CPU; WebGPU can make it faster. |
+| **Recommended** — Higher quality (1.3B) | ~1.7 GB | Better quality if you have more memory. | Best with WebGPU and plenty of free memory. Never selected automatically. |
+| **Lightweight** — Bergamot | ~15–40 MB per direction | Low-end machines or limited storage. | Smaller and lighter, but more literal and closer to word-for-word, with more mistakes. Not every direction has a pack; unavailable directions are marked and skipped. |
 
 Bergamot's download size can be lower than NLLB, but it may need two directions for pairs that pivot through English. Language availability varies by direction. NLLB covers all 39 supported languages and writing variants.
 
@@ -215,16 +220,16 @@ No. The message is translated in your browser. There is no translation backend. 
 Translation can run without a network after the required model or language packs are downloaded. TwoStrangers itself needs the internet, and the first model/pack download needs the internet. Do not treat the whole browser or the whole site as offline.
 
 **Can I change the extension's interface language?**  
-Yes. Choose **Interface language** at the top of settings: Automatic (browser), English, Indonesian, Spanish, Brazilian Portuguese, Japanese, Korean, Simplified Chinese, or Arabic. This setting is separate from **Your language**, which controls the language of captions.
+Yes. Choose **Interface language** at the bottom of settings: Automatic (browser), English, Indonesian, Spanish, Brazilian Portuguese, Japanese, Korean, Simplified Chinese, or Arabic. This setting is separate from **Captions appear in** under **What you read**, which controls the language of captions.
 
 **Why do I have to download a model?**  
 The translation engine runs on your computer. The model contains the language knowledge, so it must be stored locally before translation can start.
 
 **Why is the first download so large?**  
-NLLB-200 600M is about 900 MB. It covers all 39 supported languages and writing variants and gives better quality than the small Bergamot packs. The optional 1.3B model is about 1.7 GB. Bergamot packs are much smaller but are downloaded per direction and do not cover every direction.
+NLLB-200 600M is about 900 MB. It covers all 39 supported languages and writing variants and gives better quality than the small Bergamot packs. The optional 1.3B model is about 1.7 GB. Bergamot packs are much smaller but are downloaded per direction, do not cover every direction, and produce more literal wording with more mistakes.
 
 **Which engine should I choose?**  
-Start with the default **Transformers.js 600M** if you have about 1 GB of free disk space and want good quality. Choose **1.3B** only if you have more memory and want the larger model. Choose **Bergamot** on a low-memory or low-storage machine, accepting that some directions may be unavailable.
+Start with the default **Transformers.js 600M** if you have about 1 GB of free disk space and want good quality. Choose **1.3B** only if you have more memory and want the larger model. Choose **Bergamot** on a low-memory or low-storage machine, accepting more literal wording, more mistakes, and that some directions may be unavailable.
 
 **Why is a message not translated?**  
 Common reasons:
@@ -273,7 +278,7 @@ Check your connection and free disk space, then retry from settings. Model downl
 NLLB covers all 39 supported languages and writing variants. Bergamot may not have a release for every direction; the settings screen marks unavailable directions. `!` means the detected language is outside the supported set.
 
 **The settings page is in the wrong language.**  
-Set **Interface language** to **Automatic (browser)** or pick a language explicitly. This setting only changes the extension UI; **Your language** controls captions.
+Set **Interface language** to **Automatic (browser)** or pick a language explicitly. This setting only changes this settings page; **Captions appear in** controls captions.
 
 **Captions disappear or the page looks broken after a TwoStrangers update.**  
 The site can change its markup. Refresh once; if it still fails, check for an updated release or open an issue with the browser version and a screenshot that does not contain a private conversation.

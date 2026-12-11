@@ -30,8 +30,13 @@ let sw = context.serviceWorkers()[0];
 if (!sw) sw = await context.waitForEvent("serviceworker");
 await sw.evaluate(async () => {
   await chrome.storage.sync.set({
+    version: 7,
+    engine: "transformers",
+    model: "600m",
     target: "en",
+    uiLanguage: "en",
     autoTranslate: { mode: "always", languages: [], countries: [] },
+    showToolbar: true,
     onboarded: true,
   });
 });
@@ -50,33 +55,46 @@ await page.evaluate(() => {
 await page.waitForTimeout(600);
 await page.screenshot({ path: "docs/chat.png" });
 
-const extensionId = new URL(sw.url()).host;
-const options = await context.newPage();
-await options.setViewportSize({ width: 900, height: 1840 });
-await options.goto(`chrome-extension://${extensionId}/options.html`);
-await options.evaluate(() => localStorage.setItem("ts:fake", JSON.stringify({ downloadable: true })));
-await options.reload();
-await options.locator('input[name=mode][value="only"]').check();
-await options.locator("#ruleInput").waitFor();
-await options.locator("#ruleInput").click();
-await options.locator("#ruleInput").fill("English");
-await options.locator(".combo-opt", { hasText: "English" }).first().click();
-await options.locator("#ruleInput").fill("Brazil");
-await options.locator(".combo-opt", { hasText: "Brazil" }).first().click();
-await options.keyboard.press("Escape");
-if (await options.locator("#downloadMissing").isVisible()) {
-  await options.locator("#downloadMissing").click();
-  await options.waitForFunction(() =>
-    /^Translations ready/.test(document.querySelector("#readinessTitle")?.textContent ?? ""),
-  );
-}
-await options.evaluate(() => {
+ const extensionId = new URL(sw.url()).host;
+ const options = await context.newPage();
+ await options.setViewportSize({ width: 1200, height: 900 });
+
+ await sw.evaluate(async () => {
+  const current = await chrome.storage.sync.get(null);
+  await chrome.storage.sync.set({ ...current, onboarded: false, uiLanguage: "en", target: "en" });
+ });
+ await options.goto(`chrome-extension://${extensionId}/options.html`);
+ await options.evaluate(() => localStorage.setItem("ts:fake", JSON.stringify({ downloadable: true })));
+ await options.reload();
+ await options.locator("#onboarding").waitFor();
+ await options.evaluate(() => {
   if (document.activeElement) document.activeElement.blur();
   window.scrollTo(0, 0);
-});
-await options.waitForTimeout(300);
-await options.screenshot({ path: "docs/options.png" });
+ });
+ await options.waitForTimeout(350);
+ await options.screenshot({ path: "docs/onboarding.png" });
 
-await context.close();
-await rm(dir, { recursive: true, force: true });
-console.log("wrote docs/chat.png, docs/options.png");
+ await sw.evaluate(async () => {
+  const current = await chrome.storage.sync.get(null);
+  await chrome.storage.sync.set({ ...current, onboarded: true });
+ });
+ await options.reload();
+ await options.waitForFunction(
+  () => document.querySelector("#readinessTitle")?.textContent !== "Checking downloads…",
+ );
+ if (await options.locator("#tfDownload").isVisible()) {
+  await options.locator("#tfDownload").click();
+  await options.waitForFunction(() =>
+   /^Captions are ready/.test(document.querySelector("#readinessTitle")?.textContent ?? ""),
+  );
+ }
+ await options.evaluate(() => {
+  if (document.activeElement) document.activeElement.blur();
+  window.scrollTo(0, 0);
+ });
+ await options.waitForTimeout(350);
+ await options.screenshot({ path: "docs/options.png", fullPage: true });
+
+ await context.close();
+ await rm(dir, { recursive: true, force: true });
+ console.log("wrote docs/chat.png, docs/onboarding.png, docs/options.png");

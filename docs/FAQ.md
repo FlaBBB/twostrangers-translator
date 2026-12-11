@@ -50,17 +50,17 @@ The translation engine runs on your computer. The model is the language knowledg
 
 ### Why is the first download large?
 
-The default NLLB-200 600M model is roughly **900 MB**. It covers all 39 supported languages and writing variants and gives better quality than the small Bergamot packs. The optional 1.3B model is roughly **1.7 GB**. Bergamot packs are roughly **15–40 MB per direction** but may require two directions and do not cover every direction.
+The default NLLB-200 600M model is roughly **900 MB**. It covers all 39 supported languages and writing variants and gives better quality than the small Bergamot packs. The optional 1.3B model is roughly **1.7 GB**. Bergamot packs are roughly **15–40 MB per direction** but may require two directions, do not cover every direction, and produce more literal wording, closer to word-for-word, with more mistakes.
 
 ### Which engine should I choose?
 
 - **Transformers.js 600M** — the default. Best for most people with about 1 GB of free disk space.
 - **Transformers.js 1.3B** — optional higher-quality model with a larger download and more memory use. Never selected automatically.
-- **Bergamot** — smallest memory and disk footprint. Good for low-end or low-storage machines, but language availability varies by direction.
+- **Bergamot** — smallest memory and disk footprint. Good for low-end or low-storage machines when more literal wording and more mistakes are acceptable. Language availability varies by direction.
 
 ### What happens during the first translation?
 
-The model may need to load and warm up. The first translation can take longer than later ones. The settings page shows a readiness state and offers **Test translation** when the selected engine is ready.
+The model may need to load and warm up. The first translation can take longer than later ones. The settings page shows a readiness state and offers **Test translation** when the selected engine is ready; it reports how many milliseconds the sample took.
 
 ## Translation and privacy
 
@@ -102,7 +102,7 @@ NLLB covers all 39. Bergamot publishes packs for many directions, but not every 
 
 The extension's own interface can be English, Indonesian, Spanish, Brazilian Portuguese, Japanese, Korean, Simplified Chinese, or Arabic. **Interface language** defaults to **Automatic (browser)**; Arabic switches the layout to right-to-left.
 
-This is separate from **Your language**, which controls the language of translated captions. Changing the interface does not change the caption language or download any model.
+This is separate from **Captions appear in** under **What you read**, which controls the language of translated captions. Changing the interface does not change the caption language or download any model.
 
 ### Why is a message not translated?
 

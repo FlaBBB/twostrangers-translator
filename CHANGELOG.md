@@ -16,6 +16,20 @@ All notable changes to this project are documented here. The format follows [Kee
 - Changelog.
 - Interface language selector with English, Indonesian, Spanish, Brazilian Portuguese, Japanese, Korean, Simplified Chinese, and Arabic (RTL); automatic follows the browser locale.
 - Interface and caption languages are separate settings.
+- Four-step first-run guide: welcome and setup language, reading language with a live caption preview, a download explanation with size and purpose, and a done summary.
+- Replays the first-run guide from **Setup guide** in settings.
+- New onboarding and settings copy translated into all eight interface languages.
+
+### Changed
+
+- Settings reorganized into three plain-language areas: **What you read**, **Download & storage**, and **The toolbar**, with **Interface language** moved to the end.
+- One recommended engine path is shown first; the lightweight option and higher-quality model are explained by outcome, size, and machine fit instead of engine jargon.
+- Readiness copy now says what is missing and what to do next instead of "translation is off".
+- Caption start choices renamed **Everywhere**, **Only some countries**, and **Everywhere except some countries**.
+- The Lightweight (Bergamot) option now states its quality tradeoff: more literal wording, closer to word-for-word, with more mistakes than Recommended.
+- **Test translation** now reports how many milliseconds the sample took on this computer.
+- Interface and setup language changes re-render in place instead of reloading the page.
+- Larger controls, visible focus states, no pre-animation hidden content, and desktop-first layout; motion respects reduced motion.
 
 ## [0.1.0] - 2026-12-11
 
