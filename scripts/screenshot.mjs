@@ -52,7 +52,7 @@ await page.screenshot({ path: "docs/chat.png" });
 
 const extensionId = new URL(sw.url()).host;
 const options = await context.newPage();
-await options.setViewportSize({ width: 900, height: 1840 });
+await options.setViewportSize({ width: 900, height: 1000 });
 await options.goto(`chrome-extension://${extensionId}/options.html`);
 await options.evaluate(() => localStorage.setItem("ts:fake", JSON.stringify({ downloadable: true })));
 await options.reload();
@@ -64,10 +64,13 @@ await options.locator(".combo-opt", { hasText: "English" }).first().click();
 await options.locator("#ruleInput").fill("Brazil");
 await options.locator(".combo-opt", { hasText: "Brazil" }).first().click();
 await options.keyboard.press("Escape");
+if (await options.locator("#countryDetails").evaluate((details) => details.open)) {
+  await options.locator("#countryDetails > summary").click();
+}
 if (await options.locator("#downloadMissing").isVisible()) {
   await options.locator("#downloadMissing").click();
   await options.waitForFunction(() =>
-    /^Translations ready/.test(document.querySelector("#readinessTitle")?.textContent ?? ""),
+    /^Ready to translate/.test(document.querySelector("#readinessTitle")?.textContent ?? ""),
   );
 }
 await options.evaluate(() => {
@@ -75,7 +78,7 @@ await options.evaluate(() => {
   window.scrollTo(0, 0);
 });
 await options.waitForTimeout(300);
-await options.screenshot({ path: "docs/options.png" });
+await options.screenshot({ path: "docs/options.png", fullPage: true });
 
 await context.close();
 await rm(dir, { recursive: true, force: true });

@@ -510,7 +510,7 @@ try {
   check("options offers both engines", (await options.locator('input[name=engine]').count()) === 2);
   check(
     "warning before any download",
-    /translation is off/i.test((await options.locator("#readinessTitle").textContent()) ?? ""),
+    /finish setup/i.test((await options.locator("#readinessTitle").textContent()) ?? ""),
   );
   check(
     "GPU requirement explained",
@@ -521,17 +521,21 @@ try {
     /No WebGPU|WebGPU GPU detected/.test((await options.locator("#gpuBadge").textContent()) ?? ""),
   );
   check(
+    "advanced engine settings start collapsed",
+    !(await options.locator("#engineDetails").evaluate((details) => details.open)),
+  );
+  check(
     "packs are not downloaded yet",
     /^0\//.test((await options.locator("#packCount").textContent()) ?? ""),
   );
 
   await options.locator("#downloadMissing").click();
   await options.waitForFunction(() =>
-    /^Translations ready/i.test(document.querySelector("#readinessTitle")?.textContent ?? ""),
+    /^Ready to translate/i.test(document.querySelector("#readinessTitle")?.textContent ?? ""),
   );
   check(
     "downloading a pack turns the banner green",
-    /^Translations ready/i.test((await options.locator("#readinessTitle").textContent()) ?? ""),
+    /^Ready to translate/i.test((await options.locator("#readinessTitle").textContent()) ?? ""),
   );
 
   await options.locator("#testTranslation").click();
@@ -543,21 +547,22 @@ try {
     ((await options.locator("#testOut").textContent()) ?? "").includes("[en]"),
   );
 
+  await options.locator("#engineDetails > summary").click();
   await options.locator('input[name=engine][value="transformers"]').check();
   await options.waitForFunction(
     () => !document.querySelector("#runtimePanel")?.classList.contains("hide"),
   );
   check(
     "Transformers shows a model warning",
-    /translation is off/i.test((await options.locator("#readinessTitle").textContent()) ?? ""),
+    /finish setup/i.test((await options.locator("#readinessTitle").textContent()) ?? ""),
   );
   await options.locator("#tfDownload").click();
   await options.waitForFunction(() =>
-    /^Translations ready/i.test(document.querySelector("#readinessTitle")?.textContent ?? ""),
+    /^Ready to translate/i.test(document.querySelector("#readinessTitle")?.textContent ?? ""),
   );
   check(
     "model download makes Transformers ready",
-    /^Translations ready/i.test((await options.locator("#readinessTitle").textContent()) ?? ""),
+    /^Ready to translate/i.test((await options.locator("#readinessTitle").textContent()) ?? ""),
   );
   check(
     "active device is reported",
@@ -568,7 +573,7 @@ try {
   await options.waitForFunction(
     () =>
       /Download 1\.3B model/.test(document.querySelector("#tfDownload")?.textContent ?? "") &&
-      /translation is off/i.test(document.querySelector("#readinessTitle")?.textContent ?? ""),
+      /finish setup/i.test(document.querySelector("#readinessTitle")?.textContent ?? ""),
   );
   check(
     "the higher-quality model is opt-in",
@@ -585,19 +590,19 @@ try {
   check("the model choice persists", storedModel === "1.3b", String(storedModel));
   await options.locator("#tfDownload").click();
   await options.waitForFunction(() =>
-    /^Translations ready/i.test(document.querySelector("#readinessTitle")?.textContent ?? ""),
+    /^Ready to translate/i.test(document.querySelector("#readinessTitle")?.textContent ?? ""),
   );
   check(
     "the higher-quality model can be downloaded",
-    /^Translations ready/i.test((await options.locator("#readinessTitle").textContent()) ?? ""),
+    /^Ready to translate/i.test((await options.locator("#readinessTitle").textContent()) ?? ""),
   );
   await options.locator('input[name=tfModel][value="600m"]').check();
   await options.waitForFunction(() =>
-    /^Translations ready/i.test(document.querySelector("#readinessTitle")?.textContent ?? ""),
+    /^Ready to translate/i.test(document.querySelector("#readinessTitle")?.textContent ?? ""),
   );
   check(
     "600M remains available as the default",
-    /^Translations ready/i.test((await options.locator("#readinessTitle").textContent()) ?? ""),
+    /^Ready to translate/i.test((await options.locator("#readinessTitle").textContent()) ?? ""),
   );
 
   await options.locator('input[name=engine][value="bergamot"]').check();
@@ -687,11 +692,11 @@ try {
   );
   await options.locator("#downloadMissing").click();
   await options.waitForFunction(() =>
-    /^Translations ready/.test(document.querySelector("#readinessTitle")?.textContent ?? ""),
+    /^Ready to translate/i.test(document.querySelector("#readinessTitle")?.textContent ?? ""),
   );
   check(
     "bulk download completes with unavailable languages present",
-    /^Translations ready/.test((await options.locator("#readinessTitle").textContent()) ?? ""),
+    /^Ready to translate/i.test((await options.locator("#readinessTitle").textContent()) ?? ""),
   );
 
   const injection = await options.locator("#injection").textContent();

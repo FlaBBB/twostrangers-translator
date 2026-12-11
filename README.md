@@ -69,7 +69,7 @@ The extension is not published to the Chrome Web Store.
 |---|---|
 | Toolbar (page, draggable) | Mounts on every page of the site. Shows `On` / `Off` for this chat; the start state comes from the country rules, then the button toggles only On ↔ Off. Opens the translation bar and settings. When packs are missing it reads **Download packs** and points at settings. Collapse it with the chevron; collapsed it shows the app icon, and both position and state are remembered. |
 | Translation bar | Your language → theirs, swap, translate, copy, insert into the composer. The target follows the stranger's country/language on open and when the match changes; a stale saved language cannot pin the wrong target. If the pair's pack is not downloaded it explains that and links to settings instead of starting a download. |
-| Options (icon click) | Engine choice (NLLB default, Bergamot fallback), model choice (600M default / 1.3B quality), readiness line, caption rules that scope the packs, one-click download of both directions for every allowed pack, with progress, Clear cache, Transformers.js model manager with WebGPU badge, target language, country picker, toolbar switch. |
+| Options (icon click) | Three-step setup: language, start rule (country list stays collapsed behind a count), and one download. Engine, model quality, packs and caches live under **Advanced: engine and model**; the toolbar switch and diagnostics sit below the setup. |
 | Caption | `JP Hello there` — the badge shows why it translated (country, or `•` forced). Missing packs render a red notice plus **Open Settings**. |
 
 ## How it works
@@ -135,7 +135,7 @@ bun run test:live   # live site smoke test
 bun run test:all    # all three
 ```
 
-Current status: **104 unit, 102 browser, 8 live — all passing.** Details in [TEST-REPORT.md](TEST-REPORT.md).
+Current status: **104 unit, 103 browser, 8 live — all passing.** Details in [TEST-REPORT.md](TEST-REPORT.md).
 
 The E2E suite loads the real extension into Chromium and drives a local replica of the site (`test/site/`). A page-local `ts:fake` flag swaps in a deterministic engine, including "downloadable / not downloaded" modes for the gate. Run the replica by hand:
 

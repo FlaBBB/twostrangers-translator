@@ -18,7 +18,7 @@ Chrome 151 stable ignores `--load-extension`, so extension-loading tests use Pla
 | Suite | Command | Result |
 |---|---|---|
 | Unit | `bun run test` | **104 passed** |
-| Browser E2E | `bun run test:e2e` | **102 passed** |
+| Browser E2E | `bun run test:e2e` | **103 passed** |
 | Live smoke | `bun run test:live` | **8 passed** |
 
 ### Unit coverage
@@ -54,7 +54,7 @@ Chrome 151 stable ignores `--load-extension`, so extension-loading tests use Pla
 11. The toolbar drags and remembers its position (`ts:toolbar.pos`).
 11b. The toolbar collapses to the app icon, the icon loads from the extension, it stays collapsed after a reload, and expands again.
 11c. The settings switch hides the toolbar live and restores it.
-12. Options: both engine cards; warning before any download; WebGPU requirement copy and live badge; packs listed as not downloaded; one bulk **Download N packs** (both directions) flips the banner to `Ready`; **Test translation** runs locally; switching to Transformers.js shows the model warning and a fake model download flips it to `Ready` with a device badge; the **600M default / 1.3B higher-quality** choice is independent, persists, and each has its own download gate; switching back restores Bergamot. Changing the caption rules to Only Japan narrows the pack list to one language and two packs; Clear cache makes both directions missing again; unavailable directions do not block the batch. Country picker still opens upward, filters while typing, adds a language's countries as tags, removes tags with ×, and adds a single country.
+12. Options: three-step layout; the country list stays collapsed behind an edit summary and the engine/model internals start collapsed; both engine cards; warning before any download; WebGPU requirement copy and live badge; packs listed as not downloaded; one bulk **Download N packs** (both directions) flips the banner to `Ready`; **Test translation** runs locally; switching to Transformers.js shows the model warning and a fake model download flips it to `Ready` with a device badge; the **600M default / 1.3B higher-quality** choice is independent, persists, and each has its own download gate; switching back restores Bergamot. Changing the caption rules to Only Japan narrows the pack list to one language and two packs; Clear cache makes both directions missing again; unavailable directions do not block the batch. Country picker still opens upward, filters while typing, adds a language's countries as tags, removes tags with ×, and adds a single country.
 13. No console or page errors across the run.
 
 ## Manual real-engine validation
