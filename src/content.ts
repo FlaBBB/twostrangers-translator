@@ -3,6 +3,8 @@ import { createAffordance } from "./affordance";
 import { createBar } from "./bar";
 import { badgeFor, createCaption } from "./caption";
 import { createEngine, type Pair } from "./engine";
+import { tr } from "./i18n";
+import { resolveUiLanguage, type UiLanguage } from "./locale";
 import { SerialQueue } from "./queue";
 import { parseSignal } from "./signal";
 import { autoAllows, decide, initialMode } from "./gate";
@@ -26,6 +28,7 @@ function pairFor(lang: string, target: string): Pair | null {
 const engine = createEngine();
 const detectQueue = new SerialQueue();
 let settings: Settings = DEFAULTS;
+let uiLanguage: UiLanguage = "en";
 let session: Session = createSession();
 let packsReady = false;
 let chatMounted = false;
@@ -108,15 +111,15 @@ function updateToolbar(error?: string) {
       ? undefined
       : settings.engine === "transformers"
         ? settings.model === "1.3b"
-          ? "Download the 1.3B model in Settings — translation is off"
-          : "Download the model in Settings — translation is off"
-        : "Download packs in Settings — translation is off",
+          ? tr(uiLanguage, "Download the 1.3B model in Settings — translation is off")
+          : tr(uiLanguage, "Download the model in Settings — translation is off")
+        : tr(uiLanguage, "Download packs in Settings — translation is off"),
     noticeShort:
       settings.engine === "transformers"
         ? settings.model === "1.3b"
-          ? "Download 1.3B model"
-          : "Download model"
-        : "Download packs",
+          ? tr(uiLanguage, "Download 1.3B model")
+          : tr(uiLanguage, "Download model")
+        : tr(uiLanguage, "Download packs"),
   });
 }
 
@@ -207,7 +210,7 @@ async function translateInto(
         ? country
         : lang.toUpperCase(),
   );
-  caption.setText("translating…", "loading");
+  caption.setText(tr(uiLanguage, "translating…"), "loading");
 
   const cached = cache.get(key);
   if (cached) {
@@ -225,20 +228,24 @@ async function translateInto(
     row.setAttribute(MARK, "error");
     caption.setText(
       unavailable
-        ? "no language pack for this pair"
+        ? tr(uiLanguage, "no language pack for this pair")
         : isModel
           ? high
-            ? "1.3B model not downloaded"
-            : "model not downloaded"
-          : "language pack not downloaded",
+            ? tr(uiLanguage, "1.3B model not downloaded")
+            : tr(uiLanguage, "model not downloaded")
+          : tr(uiLanguage, "language pack not downloaded"),
       "error",
       unavailable
-        ? `${pair.from} → ${pair.to} has no released Bergamot model.`
-        : `${pair.from} → ${pair.to}. Download it in place.`,
+        ? tr(uiLanguage, "{from} → {to} has no released Bergamot model.", { from: pair.from, to: pair.to })
+        : tr(uiLanguage, "{from} → {to}. Download it in place.", { from: pair.from, to: pair.to }),
       unavailable
-        ? { label: "Open Settings", onClick: openSettings }
+        ? { label: tr(uiLanguage, "Open Settings"), onClick: openSettings }
         : {
-            label: isModel ? (high ? "Download 1.3B model" : "Download model") : "Download",
+            label: isModel
+              ? high
+                ? tr(uiLanguage, "Download 1.3B model")
+                : tr(uiLanguage, "Download model")
+              : tr(uiLanguage, "Download"),
             onClick: () => void downloadForCaption(row, caption, pair),
           },
     );
@@ -253,20 +260,20 @@ async function translateInto(
     if (!restored.ok) {
       row.setAttribute(MARK, "error");
       caption.setText(
-        "couldn't translate links safely",
+        tr(uiLanguage, "couldn't translate links safely"),
         "error",
-        "Protected parts were lost in translation",
+        tr(uiLanguage, "Protected parts were lost in translation"),
       );
       return;
     }
     if (!restored.text.trim()) {
       row.setAttribute(MARK, "error");
       caption.setText(
-        "translation failed",
+        tr(uiLanguage, "translation failed"),
         "error",
-        "The local engine returned an empty translation",
+        tr(uiLanguage, "The local engine returned an empty translation"),
         {
-          label: "Retry",
+          label: tr(uiLanguage, "Retry"),
           onClick: () => {
             row.removeAttribute(MARK);
             caption.host.remove();
@@ -289,23 +296,27 @@ async function translateInto(
       caption.setText(
         isModel
           ? high
-            ? "1.3B model not downloaded"
-            : "model not downloaded"
-          : "language pack not downloaded",
+            ? tr(uiLanguage, "1.3B model not downloaded")
+            : tr(uiLanguage, "model not downloaded")
+          : tr(uiLanguage, "language pack not downloaded"),
         "error",
-        `${pair.from} → ${pair.to}. Download it in place or in Settings.`,
+        tr(uiLanguage, "{from} → {to}. Download it in place or in Settings.", { from: pair.from, to: pair.to }),
         {
-          label: isModel ? (high ? "Download 1.3B model" : "Download model") : "Download",
+          label: isModel
+            ? high
+              ? tr(uiLanguage, "Download 1.3B model")
+              : tr(uiLanguage, "Download model")
+            : tr(uiLanguage, "Download"),
           onClick: () => void downloadForCaption(row, caption, pair),
         },
       );
     } else {
       caption.setText(
-        "translation failed",
+        tr(uiLanguage, "translation failed"),
         "error",
-        "The local engine could not translate this message",
+        tr(uiLanguage, "The local engine could not translate this message"),
         {
-          label: "Retry",
+          label: tr(uiLanguage, "Retry"),
           onClick: () => {
             row.removeAttribute(MARK);
             caption.host.remove();
@@ -323,11 +334,11 @@ async function downloadForCaption(
   pair: Pair,
 ) {
   if (!caption.host.isConnected) return;
-  caption.setText("downloading…", "loading");
+  caption.setText(tr(uiLanguage, "downloading…"), "loading");
   try {
     await engine.prepare(pair, (progress) => {
       if (caption.host.isConnected) {
-        caption.setText(`downloading… ${Math.round(progress * 100)}%`, "loading");
+        caption.setText(tr(uiLanguage, "downloading… {pct}%", { pct: Math.round(progress * 100) }), "loading");
       }
     });
     if (!caption.host.isConnected) return;
@@ -337,8 +348,8 @@ async function downloadForCaption(
     await handleMessage(row, true);
   } catch {
     if (caption.host.isConnected) {
-      caption.setText("download failed", "error", "Try again or open Settings", {
-        label: "Open Settings",
+      caption.setText(tr(uiLanguage, "download failed"), "error", tr(uiLanguage, "Try again or open Settings"), {
+        label: tr(uiLanguage, "Open Settings"),
         onClick: openSettings,
       });
     }
@@ -399,13 +410,13 @@ async function handleMessage(row: HTMLElement, force = false) {
     if (!decision.translate) {
       clearRowArtifacts(row, bubble);
       if (decision.reason === "not-auto" || decision.reason === "override-off") {
-        const action = createAffordance("once", () => {
+        const action = createAffordance("once", uiLanguage, () => {
           row.removeAttribute(MARK);
           void handleMessage(row, true);
         });
         bubble.append(action);
       } else if (decision.reason === "unsupported") {
-        bubble.append(createAffordance("unsupported"));
+        bubble.append(createAffordance("unsupported", uiLanguage));
       }
       row.setAttribute(MARK, decision.reason);
       if (learnedNewLang) reprocessThread(new Set(["no-language"]));
@@ -695,6 +706,7 @@ async function refreshReadiness() {
 chrome.storage.onChanged.addListener((changes) => {
   const settingsChanged = [
     "target",
+    "uiLanguage",
     "autoTranslate",
     "engine",
     "model",
@@ -715,11 +727,15 @@ chrome.storage.onChanged.addListener((changes) => {
   }
   void loadSettings().then(async (next) => {
     const engineChanged = next.engine !== settings.engine || next.model !== settings.model;
+    const languageChanged = next.uiLanguage !== settings.uiLanguage;
     const rulesChanged =
       engineChanged ||
       next.target !== settings.target ||
       JSON.stringify(next.autoTranslate) !== JSON.stringify(settings.autoTranslate);
     settings = next;
+    uiLanguage = resolveUiLanguage(settings.uiLanguage);
+    toolbar.setLanguage(uiLanguage);
+    bar.setLanguage(uiLanguage);
     engine.setKind(settings.engine);
     engine.setModel(settings.model);
     if (!session.manual) resolveSessionMode();
@@ -730,7 +746,7 @@ chrome.storage.onChanged.addListener((changes) => {
     if (settings.engine === "transformers" && packsReady && (chatMounted || sessionActive)) {
       void engine.warm();
     }
-    if (rulesChanged) reprocessThread(null);
+    if (rulesChanged || languageChanged) reprocessThread(null);
   });
 });
 
@@ -762,6 +778,9 @@ async function init() {
     .set({ tsLastSeen: { host: location.host, at: Date.now() } })
     .catch(() => undefined);
 
+  uiLanguage = resolveUiLanguage(settings.uiLanguage);
+  toolbar.setLanguage(uiLanguage);
+  bar.setLanguage(uiLanguage);
   engine.setKind(settings.engine);
   engine.setModel(settings.model);
   resolveSessionMode();

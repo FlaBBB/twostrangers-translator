@@ -84,6 +84,27 @@ export function countryName(country: string, locale = "en"): string {
   }
 }
 
+export function languageName(tag: string, locale = "en"): string {
+  try {
+    return new Intl.DisplayNames([locale], { type: "language" }).of(tag) ?? LANGUAGES[tag]?.en ?? tag;
+  } catch {
+    return LANGUAGES[tag]?.en ?? tag;
+  }
+}
+
+/** Language labels for a UI locale, keeping the native name first. */
+export function targetsFor(locale = "en"): { code: string; label: string }[] {
+  return Object.entries(LANGUAGES)
+    .map(([code, meta]) => {
+      const localized = languageName(code, locale);
+      return {
+        code,
+        label: meta.native === localized ? meta.native : `${meta.native} · ${localized}`,
+      };
+    })
+    .sort((a, b) => a.label.localeCompare(b.label, locale));
+}
+
 export function countriesForLanguage(code: string): string[] {
   return LANGUAGES[code]?.countries ?? [];
 }

@@ -1,5 +1,7 @@
 import { makeDraggable } from "./drag";
 import type { CaptionMode } from "./gate";
+import { tr } from "./i18n";
+import { uiDirection, type UiLanguage } from "./locale";
 
 export type ToolbarState = {
   mode: CaptionMode;
@@ -111,7 +113,8 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 }
 `;
 
-export function createToolbar(handlers: ToolbarHandlers) {
+export function createToolbar(handlers: ToolbarHandlers, initialLanguage: UiLanguage = "en") {
+  let language = initialLanguage;
   const host = document.createElement("div");
   host.className = "ts-toolbar";
   const root = host.attachShadow({ mode: "open" });
@@ -124,8 +127,6 @@ export function createToolbar(handlers: ToolbarHandlers) {
   const grip = document.createElement("button");
   grip.className = "grip";
   grip.type = "button";
-  grip.title = "Drag to move";
-  grip.setAttribute("aria-label", "Move toolbar");
   grip.innerHTML = ICONS.grip;
 
   const state = document.createElement("button");
@@ -143,21 +144,16 @@ export function createToolbar(handlers: ToolbarHandlers) {
   openBar.className = "icon";
   openBar.type = "button";
   openBar.innerHTML = ICONS.panel;
-  openBar.title = "Translate a message";
-  openBar.setAttribute("aria-label", "Open translation bar");
   openBar.setAttribute("aria-pressed", "false");
 
   const settings = document.createElement("button");
   settings.className = "icon";
   settings.type = "button";
   settings.innerHTML = ICONS.sliders;
-  settings.title = "Settings";
-  settings.setAttribute("aria-label", "Open settings");
 
   const setup = document.createElement("button");
   setup.className = "setup";
   setup.type = "button";
-  setup.textContent = "Set up";
   setup.hidden = true;
 
   const collapse = document.createElement("button");
@@ -194,11 +190,23 @@ export function createToolbar(handlers: ToolbarHandlers) {
     /* ignore */
   }
 
+  function applyStatic() {
+    host.dir = uiDirection(language);
+    grip.title = tr(language, "Drag to move");
+    grip.setAttribute("aria-label", tr(language, "Move toolbar"));
+    openBar.title = tr(language, "Translate a message");
+    openBar.setAttribute("aria-label", tr(language, "Open translation bar"));
+    settings.title = tr(language, "Settings");
+    settings.setAttribute("aria-label", tr(language, "Open settings"));
+    setup.textContent = tr(language, "Set up");
+    collapse.title = tr(language, collapsed ? "Show toolbar" : "Hide toolbar");
+    collapse.setAttribute("aria-label", tr(language, collapsed ? "Show toolbar" : "Hide toolbar"));
+    collapse.setAttribute("aria-expanded", String(!collapsed));
+  }
+
   function applyCollapsed(reclamp = false) {
     bar.dataset.collapsed = collapsed ? "1" : "0";
-    collapse.title = collapsed ? "Show toolbar" : "Hide toolbar";
-    collapse.setAttribute("aria-label", collapsed ? "Show toolbar" : "Hide toolbar");
-    collapse.setAttribute("aria-expanded", String(!collapsed));
+    applyStatic();
     if (reclamp && !collapsed) requestAnimationFrame(gripDrag.refresh);
   }
 
@@ -215,31 +223,43 @@ export function createToolbar(handlers: ToolbarHandlers) {
   applyCollapsed();
 
   let noticeActive = false;
+  let lastState: ToolbarState | null = null;
 
   function update(next: ToolbarState) {
-    const modeLabel = next.mode === "on" ? "On" : "Off";
+    lastState = next;
+    const modeLabel = next.mode === "on" ? tr(language, "On") : tr(language, "Off");
     noticeActive = Boolean(next.notice);
     if (noticeActive) {
       state.disabled = false;
-      label.textContent = next.noticeShort ?? "Download packs";
+      label.textContent = next.noticeShort ?? tr(language, "Download packs");
       target.textContent = "";
       state.title = next.notice!;
       dot.className = "dot err";
     } else {
       state.disabled = !next.ready;
-      label.textContent = next.ready ? modeLabel : "No chat";
+      label.textContent = next.ready ? modeLabel : tr(language, "No chat");
       target.textContent = next.ready ? next.target.toUpperCase() : "";
       dot.className = `dot${next.error ? " err" : !next.ready || next.mode === "off" ? " off" : ""}`;
       const where = next.country ? ` · ${next.country}` : "";
       state.title = next.error
         ? next.error
         : next.ready
-          ? `Captions: ${modeLabel}${where}. Click to switch On ↔ Off.`
-          : "Open a chat to turn captions on.";
+          ? tr(language, "Captions: {mode}{where}. Click to switch On ↔ Off.", { mode: modeLabel, where })
+          : tr(language, "Open a chat to turn captions on.");
     }
     setup.hidden = !next.setup;
     openBar.setAttribute("aria-pressed", String(next.barOpen));
   }
 
-  return { host, update };
+  applyStatic();
+
+  return {
+    host,
+    update,
+    setLanguage(next: UiLanguage) {
+      language = next;
+      applyStatic();
+      if (lastState) update(lastState);
+    },
+  };
 }

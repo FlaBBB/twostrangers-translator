@@ -15,6 +15,12 @@ Start with the quick checks below. They cover most installation and caption prob
 
 If a download is involved, also check free disk space and your internet connection.
 
+## The interface is in the wrong language
+
+- Open settings and change **Interface language** to **Automatic (browser)** or to the language you want.
+- This only changes the extension UI. The language of translated captions is controlled separately by **Your language**.
+- Arabic uses a right-to-left layout; long menu labels can wrap, but the controls remain usable.
+
 ## Installation problems
 
 ### The extension does not appear on the site

@@ -1,6 +1,8 @@
 import { makeDraggable } from "./drag";
 import type { EngineManager } from "./engine";
-import { TARGETS } from "./languages";
+import { tr } from "./i18n";
+import { targetsFor } from "./languages";
+import { uiDirection, type UiLanguage } from "./locale";
 
 export type BarDefaults = { from: string; to: string; peer?: boolean };
 
@@ -127,7 +129,8 @@ const ICON_SWAP =
 const ICON_CLOSE =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 
-export function createBar(options: BarOptions) {
+export function createBar(options: BarOptions, initialLanguage: UiLanguage = "en") {
+  let language = initialLanguage;
   const host = document.createElement("div");
   host.className = "ts-bar";
   const root = host.attachShadow({ mode: "open" });
@@ -137,18 +140,15 @@ export function createBar(options: BarOptions) {
   const panel = document.createElement("section");
   panel.className = "panel";
   panel.setAttribute("role", "dialog");
-  panel.setAttribute("aria-label", "Translate a message");
 
   const head = document.createElement("header");
   head.className = "head";
   const title = document.createElement("span");
   title.className = "title";
-  title.textContent = "Translate";
   const close = document.createElement("button");
   close.className = "close";
   close.type = "button";
   close.innerHTML = ICON_CLOSE;
-  close.setAttribute("aria-label", "Close translator");
   head.append(title, close);
 
   const body = document.createElement("div");
@@ -159,34 +159,26 @@ export function createBar(options: BarOptions) {
   const fromField = document.createElement("label");
   fromField.className = "field";
   const fromLabel = document.createElement("span");
-  fromLabel.textContent = "From";
   const fromSelect = document.createElement("select");
-  fromSelect.setAttribute("aria-label", "Translate from");
   const toField = document.createElement("label");
   toField.className = "field";
   const toLabel = document.createElement("span");
-  toLabel.textContent = "To";
   const toSelect = document.createElement("select");
-  toSelect.setAttribute("aria-label", "Translate to");
   const swap = document.createElement("button");
   swap.className = "swap";
   swap.type = "button";
   swap.innerHTML = ICON_SWAP;
-  swap.setAttribute("aria-label", "Swap languages");
   fromField.append(fromLabel, fromSelect);
   toField.append(toLabel, toSelect);
   langRow.append(fromField, swap, toField);
 
   const text = document.createElement("textarea");
-  text.placeholder = "Type or paste a message";
-  text.setAttribute("aria-label", "Text to translate");
 
   const actions = document.createElement("div");
   actions.className = "actions";
   const go = document.createElement("button");
   go.className = "primary";
   go.type = "button";
-  go.textContent = "Translate";
   actions.append(go);
 
   const packWarn = document.createElement("div");
@@ -200,18 +192,15 @@ export function createBar(options: BarOptions) {
   const packDownload = document.createElement("button");
   packDownload.className = "primary";
   packDownload.type = "button";
-  packDownload.textContent = "Download";
   const packSettings = document.createElement("button");
   packSettings.className = "ghost";
   packSettings.type = "button";
-  packSettings.textContent = "Open Settings";
   packActions.append(packDownload, packSettings);
   packWarn.append(packText, packActions);
 
   const result = document.createElement("div");
   result.className = "result empty";
   result.setAttribute("aria-live", "polite");
-  result.textContent = "The translation appears here.";
 
   const resultActions = document.createElement("div");
   resultActions.className = "result-actions";
@@ -219,11 +208,9 @@ export function createBar(options: BarOptions) {
   const copy = document.createElement("button");
   copy.className = "ghost";
   copy.type = "button";
-  copy.textContent = "Copy";
   const insert = document.createElement("button");
   insert.className = "ghost";
   insert.type = "button";
-  insert.textContent = "Insert into chat";
   resultActions.append(copy, insert);
 
   body.append(langRow, text, actions, packWarn, result, resultActions);
@@ -232,17 +219,49 @@ export function createBar(options: BarOptions) {
 
   makeDraggable(host, head, "ts:bar.pos");
 
-  for (const select of [fromSelect, toSelect]) {
-    select.innerHTML = "";
-    for (const { code, label } of TARGETS) {
-      const option = document.createElement("option");
-      option.value = code;
-      option.textContent = label;
-      select.append(option);
+  let lastResult = "";
+  let open = false;
+
+  function rebuildLanguages(): void {
+    const from = fromSelect.value;
+    const to = toSelect.value;
+    const entries = targetsFor(language);
+    for (const select of [fromSelect, toSelect]) {
+      select.innerHTML = "";
+      for (const { code, label } of entries) {
+        const option = document.createElement("option");
+        option.value = code;
+        option.textContent = label;
+        select.append(option);
+      }
     }
+    if (from) fromSelect.value = from;
+    if (to) toSelect.value = to;
+  }
+
+  function applyStatic(): void {
+    host.dir = uiDirection(language);
+    panel.setAttribute("aria-label", tr(language, "Translate a message"));
+    title.textContent = tr(language, "Translate");
+    close.setAttribute("aria-label", tr(language, "Close translator"));
+    fromLabel.textContent = tr(language, "From");
+    fromSelect.setAttribute("aria-label", tr(language, "Translate from"));
+    toLabel.textContent = tr(language, "To");
+    toSelect.setAttribute("aria-label", tr(language, "Translate to"));
+    swap.setAttribute("aria-label", tr(language, "Swap languages"));
+    text.placeholder = tr(language, "Type or paste a message");
+    text.setAttribute("aria-label", tr(language, "Text to translate"));
+    go.textContent = tr(language, "Translate");
+    packDownload.textContent = tr(language, "Download");
+    packSettings.textContent = tr(language, "Open Settings");
+    copy.textContent = tr(language, "Copy");
+    insert.textContent = tr(language, "Insert into chat");
+    if (!lastResult) result.textContent = tr(language, "The translation appears here.");
   }
 
   host.style.display = "none";
+  rebuildLanguages();
+  applyStatic();
 
   function readStored(): BarDefaults | null {
     try {
@@ -252,10 +271,7 @@ export function createBar(options: BarOptions) {
     }
   }
 
-  let lastResult = "";
-  let open = false;
-
-  const isValid = (code: string) => TARGETS.some((entry) => entry.code === code);
+  const isValid = (code: string) => targetsFor(language).some((entry) => entry.code === code);
 
   let pendingPair: { from: string; to: string } | null = null;
 
@@ -303,12 +319,12 @@ export function createBar(options: BarOptions) {
   async function run() {
     const value = text.value.trim();
     if (!value) {
-      setResult("Type something first.", "error");
+      setResult(tr(language, "Type something first."), "error");
       return;
     }
     const target = toSelect.value;
     go.disabled = true;
-    go.textContent = "Translating…";
+    go.textContent = tr(language, "Translating…");
     try {
       const source =
         fromSelect.value === "auto"
@@ -325,16 +341,16 @@ export function createBar(options: BarOptions) {
         const isModel = options.engine.kind === "transformers";
         if (availability === "unavailable") {
           setPackWarning(
-            `No released ${isModel ? "model" : "pack"} for ${source} → ${target}. Swap the languages or choose another pair.`,
+            tr(language, isModel ? "No released model for {source} → {target}. Swap the languages or choose another pair." : "No released language pack for {source} → {target}. Swap the languages or choose another pair.", { source, target }),
           );
         } else {
           packDownload.textContent = isModel
             ? options.engine.model === "1.3b"
-              ? "Download 1.3B model"
-              : "Download model"
-            : "Download pack";
+              ? tr(language, "Download 1.3B model")
+              : tr(language, "Download model")
+            : tr(language, "Download pack");
           setPackWarning(
-            `${isModel ? "The NLLB model isn't" : "The language pack isn't"} downloaded for ${source} → ${target}.`,
+            tr(language, isModel ? "The NLLB model isn't downloaded for {source} → {target}." : "The language pack isn't downloaded for {source} → {target}.", { source, target }),
             true,
           );
         }
@@ -356,23 +372,23 @@ export function createBar(options: BarOptions) {
         const isModel = options.engine.kind === "transformers";
         setPackWarning(
           isModel
-            ? "The NLLB model isn't downloaded for this pair."
-            : "The language pack isn't downloaded for this pair.",
+            ? tr(language, "The NLLB model isn't downloaded for this pair.")
+            : tr(language, "The language pack isn't downloaded for this pair."),
           true,
         );
         packDownload.textContent = isModel
           ? options.engine.model === "1.3b"
-            ? "Download 1.3B model"
-            : "Download model"
-          : "Download pack";
+            ? tr(language, "Download 1.3B model")
+            : tr(language, "Download model")
+          : tr(language, "Download pack");
       } else if (error instanceof Error && error.message === "translate") {
-        setResult("Translation timed out — the local model may still be loading. Try again.", "error");
+        setResult(tr(language, "Translation timed out — the local model may still be loading. Try again."), "error");
       } else {
-        setResult("Couldn't translate this pair. Try another language.", "error");
+        setResult(tr(language, "Couldn't translate this pair. Try another language."), "error");
       }
     } finally {
       go.disabled = false;
-      go.textContent = "Translate";
+      go.textContent = tr(language, "Translate");
     }
   }
 
@@ -423,11 +439,11 @@ export function createBar(options: BarOptions) {
     const pair = pendingPair;
     packDownload.disabled = true;
     packSettings.disabled = true;
-    packText.textContent = "Downloading… 0%";
+    packText.textContent = tr(language, "Downloading… {pct}%", { pct: 0 });
     try {
       await withTimeout(
         options.engine.prepare(pair, (progress) => {
-          packText.textContent = `Downloading… ${Math.round(progress * 100)}%`;
+          packText.textContent = tr(language, "Downloading… {pct}%", { pct: Math.round(progress * 100) });
         }),
         900_000,
         "download",
@@ -439,19 +455,19 @@ export function createBar(options: BarOptions) {
     } catch {
       packDownload.disabled = false;
       packSettings.disabled = false;
-      packText.textContent = "Download failed. Check your connection or open Settings.";
+      packText.textContent = tr(language, "Download failed. Check your connection or open Settings.");
     }
   });
   copy.addEventListener("click", () => {
     if (lastResult) void navigator.clipboard.writeText(lastResult);
-    copy.textContent = "Copied";
-    setTimeout(() => (copy.textContent = "Copy"), 1200);
+    copy.textContent = tr(language, "Copied");
+    setTimeout(() => (copy.textContent = tr(language, "Copy")), 1200);
   });
   insert.addEventListener("click", () => {
     if (!lastResult) return;
     options.onInsert(lastResult);
-    insert.textContent = "Inserted";
-    setTimeout(() => (insert.textContent = "Insert into chat"), 1200);
+    insert.textContent = tr(language, "Inserted");
+    setTimeout(() => (insert.textContent = tr(language, "Insert into chat")), 1200);
   });
 
   function persistLangs() {
@@ -476,6 +492,11 @@ export function createBar(options: BarOptions) {
     isOpen: () => open,
     update(force = false) {
       if (!open || force) applyDefaults(force);
+    },
+    setLanguage(next: UiLanguage) {
+      language = next;
+      applyStatic();
+      rebuildLanguages();
     },
   };
 }

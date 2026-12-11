@@ -520,7 +520,7 @@ try {
   );
   check(
     "packs are not downloaded yet",
-    /^0\//.test((await options.locator("#packCount").textContent()) ?? ""),
+    /^Packs: 0\//.test((await options.locator("#packCount").textContent()) ?? ""),
   );
 
   await options.locator("#downloadMissing").click();
@@ -616,11 +616,11 @@ try {
   options.once("dialog", (dialog) => dialog.accept());
   await options.locator("#clearCache").click();
   await options.waitForFunction(() =>
-    /^0\/2 packs/.test(document.querySelector("#packCount")?.textContent ?? ""),
+    /^Packs: 0\/2/.test(document.querySelector("#packCount")?.textContent ?? ""),
   );
   check(
     "clearing packs marks both directions missing",
-    /^Download 2 packs/.test((await options.locator("#downloadMissing").textContent()) ?? ""),
+    /^Download packs \(2\)/.test((await options.locator("#downloadMissing").textContent()) ?? ""),
   );
 
   await options.locator('input[name=mode][value="only"]').check();
@@ -677,11 +677,11 @@ try {
   );
   await options.locator('input[name=mode][value="always"]').check();
   await options.waitForFunction(() =>
-    /^0\/1 pack/.test(document.querySelector("#packCount")?.textContent ?? ""),
+    /^Packs: 0\/1/.test(document.querySelector("#packCount")?.textContent ?? ""),
   );
   check(
     "unavailable languages do not block the download",
-    /^Download 1 pack/.test((await options.locator("#downloadMissing").textContent()) ?? ""),
+    /^Download packs \(1\)/.test((await options.locator("#downloadMissing").textContent()) ?? ""),
   );
   await options.locator("#downloadMissing").click();
   await options.waitForFunction(() =>
@@ -691,6 +691,33 @@ try {
     "bulk download completes with unavailable languages present",
     /^Translations ready/.test((await options.locator("#readinessTitle").textContent()) ?? ""),
   );
+
+  await options.locator("#uiLanguage").selectOption("id");
+  await options.waitForFunction(() => document.documentElement.lang === "id");
+  check(
+    "interface language switches to Indonesian",
+    (await options.locator("h2", { hasText: "Bahasa antarmuka" }).count()) > 0,
+  );
+  check(
+    "multiline settings copy is localized",
+    ((await options.locator("footer .sub").first().textContent()) ?? "").includes(
+      "Bergamot dan Transformers.js",
+    ),
+  );
+  check(
+    "Indonesian interface stays LTR",
+    (await options.evaluate(() => document.documentElement.dir)) === "ltr",
+  );
+
+  await options.locator("#uiLanguage").selectOption("ar");
+  await options.waitForFunction(() => document.documentElement.lang === "ar");
+  check(
+    "Arabic interface switches to RTL",
+    (await options.evaluate(() => document.documentElement.dir)) === "rtl",
+  );
+
+  await options.locator("#uiLanguage").selectOption("en");
+  await options.waitForFunction(() => document.documentElement.lang === "en");
 
   const injection = await options.locator("#injection").textContent();
   check("options reports where the toolbar is active", !/not seen yet/i.test(injection ?? ""), injection ?? "");

@@ -36,7 +36,7 @@ The unpacked extension is around **90 MB** before model downloads. Downloaded mo
 | `bun run shot:social` | Render `design/github-social-preview.png` at 1280×640. |
 | `bun run zip` | Package `dist/` as `twostrangers-translator.zip`. |
 
-Current expected status: **104 unit, 102 browser, 8 live**. The detailed matrix and latest results are in [TEST-REPORT.md](../TEST-REPORT.md).
+Current expected status: **114 unit, 106 browser, 8 live**. The detailed matrix and latest results are in [TEST-REPORT.md](../TEST-REPORT.md).
 
 ## Testing notes
 

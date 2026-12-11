@@ -1,3 +1,6 @@
+import { tr } from "./i18n";
+import type { UiLanguage } from "./locale";
+
 const STYLE = `
 :host { all: initial; display: inline-block; margin-left: 6px; vertical-align: middle; }
 button {
@@ -12,7 +15,7 @@ button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; opa
 `;
 
 /** Small per-bubble action: translate just this message, or explain why it can't. */
-export function createAffordance(kind: "once" | "unsupported", onClick?: () => void) {
+export function createAffordance(kind: "once" | "unsupported", language: UiLanguage, onClick?: () => void) {
   const host = document.createElement("span");
   host.className = "ts-affordance";
   const root = host.attachShadow({ mode: "open" });
@@ -22,16 +25,16 @@ export function createAffordance(kind: "once" | "unsupported", onClick?: () => v
   button.type = "button";
   if (kind === "once") {
     button.textContent = "+";
-    button.title = "Translate this message only";
-    button.setAttribute("aria-label", "Translate this message only");
+    button.title = tr(language, "Translate this message only");
+    button.setAttribute("aria-label", tr(language, "Translate this message only"));
     button.addEventListener("click", () => {
       host.remove();
       onClick?.();
     });
   } else {
     button.textContent = "!";
-    button.title = "This language is not available on-device";
-    button.setAttribute("aria-label", "Language not available on-device");
+    button.title = tr(language, "This language is not available on-device");
+    button.setAttribute("aria-label", tr(language, "Language not available on-device"));
     button.disabled = true;
   }
   root.append(style, button);

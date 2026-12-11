@@ -1,14 +1,16 @@
 import type { AutoConfig, AutoMode } from "./gate";
 import { LANGUAGES, SUPPORTED } from "./languages";
+import { normalizeUiLanguage, type UiLanguageSetting } from "./locale";
 
 export type EngineKind = "bergamot" | "transformers";
 export type NllbModel = "600m" | "1.3b";
 
 export type Settings = {
-  version: 6;
+  version: 7;
   engine: EngineKind;
   model: NllbModel;
   target: string;
+  uiLanguage: UiLanguageSetting;
   autoTranslate: AutoConfig;
   showToolbar: boolean;
   onboarded: boolean;
@@ -21,10 +23,11 @@ export function defaultTarget(): string {
 }
 
 export const DEFAULTS: Settings = {
-  version: 6,
+  version: 7,
   engine: "transformers",
   model: "600m",
   target: "en",
+  uiLanguage: "auto",
   autoTranslate: { mode: "always", countries: [] },
   showToolbar: true,
   onboarded: false,
@@ -83,10 +86,11 @@ export async function loadSettings(): Promise<Settings> {
         : "transformers";
   const model: NllbModel = stored.model === "1.3b" ? "1.3b" : "600m";
   return {
-    version: 6,
+    version: 7,
     engine,
     model,
     target,
+    uiLanguage: normalizeUiLanguage(stored.uiLanguage),
     autoTranslate: normalizeAuto(stored.autoTranslate),
     showToolbar: stored.showToolbar !== false,
     onboarded: stored.onboarded === true,
@@ -111,7 +115,8 @@ export async function saveSettings(patch: Partial<Settings>): Promise<void> {
           : current.engine,
     model:
       patch.model === "1.3b" ? "1.3b" : patch.model === "600m" ? "600m" : current.model,
-    version: 6,
+    version: 7,
+    uiLanguage: patch.uiLanguage ? normalizeUiLanguage(patch.uiLanguage) : current.uiLanguage,
     autoTranslate: patch.autoTranslate
       ? normalizeAuto(patch.autoTranslate)
       : current.autoTranslate,

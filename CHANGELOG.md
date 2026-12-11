@@ -14,6 +14,8 @@ All notable changes to this project are documented here. The format follows [Kee
 - Release workflow that tests, packages, checksums, and attaches the extension ZIP to a version tag.
 - GitHub social preview artwork.
 - Changelog.
+- Interface language selector with English, Indonesian, Spanish, Brazilian Portuguese, Japanese, Korean, Simplified Chinese, and Arabic (RTL); automatic follows the browser locale.
+- Interface and caption languages are separate settings.
 
 ## [0.1.0] - 2026-12-11
 

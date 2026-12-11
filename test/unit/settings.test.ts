@@ -17,7 +17,7 @@ const memory: Record<string, unknown> = {};
   },
 };
 
-describe("settings v6", () => {
+describe("settings v7", () => {
   beforeEach(() => {
     for (const key of Object.keys(memory)) delete memory[key];
   });
@@ -26,9 +26,10 @@ describe("settings v6", () => {
     expect(DEFAULTS.engine).toBe("transformers");
     expect(DEFAULTS.model).toBe("600m");
     const loaded = await loadSettings();
-    expect(loaded.version).toBe(6);
+    expect(loaded.version).toBe(7);
     expect(loaded.engine).toBe("transformers");
     expect(loaded.model).toBe("600m");
+    expect(loaded.uiLanguage).toBe("auto");
   });
 
   test("unset target picks up navigator.language", async () => {
@@ -50,9 +51,10 @@ describe("settings v6", () => {
       onboarded: true,
     });
     const loaded = await loadSettings();
-    expect(loaded.version).toBe(6);
+    expect(loaded.version).toBe(7);
     expect(loaded.engine).toBe("transformers");
     expect(loaded.model).toBe("600m");
+    expect(loaded.uiLanguage).toBe("auto");
     expect(loaded.target).toBe("id");
     expect(loaded.showToolbar).toBe(false);
   });
@@ -84,11 +86,27 @@ describe("settings v6", () => {
     expect((await loadSettings()).engine).toBe("transformers");
   });
 
-  test("an explicit choice is written back at version 6", async () => {
+  test("an explicit choice is written back at version 7", async () => {
     Object.assign(memory, { ...DEFAULTS, engine: "transformers", model: "600m" });
-    await saveSettings({ engine: "bergamot", model: "1.3b" });
+    await saveSettings({ engine: "bergamot", model: "1.3b", uiLanguage: "id" });
     expect(memory.engine).toBe("bergamot");
     expect(memory.model).toBe("1.3b");
-    expect(memory.version).toBe(6);
+    expect(memory.uiLanguage).toBe("id");
+    expect(memory.version).toBe(7);
+  });
+
+  test("v6 settings gain auto UI language without losing their choices", async () => {
+    Object.assign(memory, { ...DEFAULTS, version: 6, uiLanguage: undefined, target: "ja" });
+    const loaded = await loadSettings();
+    expect(loaded.version).toBe(7);
+    expect(loaded.uiLanguage).toBe("auto");
+    expect(loaded.target).toBe("ja");
+  });
+
+  test("an explicit UI language is kept; an invalid one becomes auto", async () => {
+    Object.assign(memory, { ...DEFAULTS, uiLanguage: "ja" });
+    expect((await loadSettings()).uiLanguage).toBe("ja");
+    Object.assign(memory, { ...DEFAULTS, uiLanguage: "fr" });
+    expect((await loadSettings()).uiLanguage).toBe("auto");
   });
 });

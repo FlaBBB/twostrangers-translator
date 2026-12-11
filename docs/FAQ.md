@@ -98,6 +98,12 @@ Arabic, Bulgarian, Bengali, Czech, Danish, German, Greek, English, Spanish, Finn
 
 NLLB covers all 39. Bergamot publishes packs for many directions, but not every one; the settings page marks directions as unavailable or one-way.
 
+### What interface languages are available?
+
+The extension's own interface can be English, Indonesian, Spanish, Brazilian Portuguese, Japanese, Korean, Simplified Chinese, or Arabic. **Interface language** defaults to **Automatic (browser)**; Arabic switches the layout to right-to-left.
+
+This is separate from **Your language**, which controls the language of translated captions. Changing the interface does not change the caption language or download any model.
+
 ### Why is a message not translated?
 
 Common reasons:

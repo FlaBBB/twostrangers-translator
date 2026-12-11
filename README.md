@@ -48,6 +48,7 @@ Translation happens locally in your browser. You do not create an account, and y
 - **Manual translation bar** — choose both languages, translate, copy, or insert the result into the chat box.
 - **One-message translation** with `+` when a message was skipped.
 - **39 supported languages and writing variants**, including languages written in non-Latin scripts.
+- **Interface in 8 languages** — English, Indonesian, Spanish, Brazilian Portuguese, Japanese, Korean, Simplified Chinese, and Arabic (RTL). Automatic follows your browser, and you can override it in settings.
 - **Downloads you control** — nothing downloads during a chat; you press the download button.
 - **No account, no telemetry, no chat-data server.**
 
@@ -66,11 +67,11 @@ The original Japanese messages remain visible. English captions appear inside ea
 <details>
 <summary><strong>Open the settings screenshot</strong></summary>
 <p align="center">
-  <img src="docs/options.png" alt="Caption Translator settings showing language, caption rules, country selection, engine choice, and model downloads" width="620" />
+  <img src="docs/options.png" alt="Caption Translator settings showing interface language, caption language, caption rules, country selection, engine choice, and model downloads" width="620" />
 </p>
 </details>
 
-The settings page is where you choose your language, define when captions start, and download the model or language packs. The screenshots use sample data from the local test page, not a real conversation.
+The settings page is where you choose the interface language and caption language, define when captions start, and download the model or language packs. The screenshots use sample data from the local test page, not a real conversation.
 
 ## Compatibility
 
@@ -127,16 +128,17 @@ See [DEVELOPMENT.md](docs/DEVELOPMENT.md) for tests, the local replica, and rele
 ## First-time setup
 
 1. Click the extension icon to open settings. After installation, the options page may open automatically.
-2. Under **Your language**, choose the language you want to read.
-3. Under **Caption start rule**, choose how captions should start in each new chat:
+2. Under **Interface language**, keep **Automatic (browser)** or choose one of the eight interface languages. This changes the extension UI only; it does not change the language of your captions.
+3. Under **Your language**, choose the language you want to read.
+4. Under **Caption start rule**, choose how captions should start in each new chat:
    - **All messages** — captions start On everywhere.
    - **Only these** — captions start On only in the countries you list.
    - **All except these** — captions start On except in the countries you list.
    You can add a language to include all countries where it is main, or add a single country. Each country appears as a removable tag.
-4. Under **Translation engine**, choose how translation runs.
-5. Press the download button for the model or language packs you need.
-6. Wait for the status to become ready. Use **Test translation** if it is available.
-7. Open TwoStrangers. The floating toolbar appears on the site; its On/Off state starts from your rules for the current chat.
+5. Under **Translation engine**, choose how translation runs.
+6. Press the download button for the model or language packs you need.
+7. Wait for the status to become ready. Use **Test translation** if it is available.
+8. Open TwoStrangers. The floating toolbar appears on the site; its On/Off state starts from your rules for the current chat.
 
 Nothing downloads just because a chat starts. The toolbar, captions, and translation bar point you to the download action when something is missing.
 
@@ -212,6 +214,9 @@ No. The message is translated in your browser. There is no translation backend. 
 **Does it work offline?**  
 Translation can run without a network after the required model or language packs are downloaded. TwoStrangers itself needs the internet, and the first model/pack download needs the internet. Do not treat the whole browser or the whole site as offline.
 
+**Can I change the extension's interface language?**  
+Yes. Choose **Interface language** at the top of settings: Automatic (browser), English, Indonesian, Spanish, Brazilian Portuguese, Japanese, Korean, Simplified Chinese, or Arabic. This setting is separate from **Your language**, which controls the language of captions.
+
 **Why do I have to download a model?**  
 The translation engine runs on your computer. The model contains the language knowledge, so it must be stored locally before translation can start.
 
@@ -266,6 +271,9 @@ Check your connection and free disk space, then retry from settings. Model downl
 
 **A language is not translated.**  
 NLLB covers all 39 supported languages and writing variants. Bergamot may not have a release for every direction; the settings screen marks unavailable directions. `!` means the detected language is outside the supported set.
+
+**The settings page is in the wrong language.**  
+Set **Interface language** to **Automatic (browser)** or pick a language explicitly. This setting only changes the extension UI; **Your language** controls captions.
 
 **Captions disappear or the page looks broken after a TwoStrangers update.**  
 The site can change its markup. Refresh once; if it still fails, check for an updated release or open an issue with the browser version and a screenshot that does not contain a private conversation.

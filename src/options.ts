@@ -1,19 +1,29 @@
 import { createEngine } from "./engine";
+import { tr, translateStaticAttributes, translateStaticText } from "./i18n";
 import {
   LANGUAGES,
-  TARGETS,
   bergamotBothDirectionsFor,
   countriesForLanguage,
   countryName,
   flagOf,
+  languageName,
   langsForCountry,
+  targetsFor,
 } from "./languages";
+import {
+  UI_LANGUAGES,
+  normalizeUiLanguage,
+  resolveUiLanguage,
+  uiDirection,
+  type UiLanguage,
+} from "./locale";
 import { formatBytes, isEngineReadyForTarget, type DownloadedState } from "./readiness";
 import { loadSettings, writeSettings, type EngineKind, type NllbModel, type Settings } from "./settings";
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 const welcome = byId<HTMLElement>("welcome");
+const uiSelect = byId<HTMLSelectElement>("uiLanguage");
 const targetSelect = byId<HTMLSelectElement>("target");
 const ruleInput = byId<HTMLInputElement>("ruleInput");
 const ruleList = byId<HTMLElement>("ruleList");
@@ -53,6 +63,7 @@ const tfStatus = byId<HTMLParagraphElement>("tfStatus");
 
 const engine = createEngine();
 let settings: Settings;
+let uiLanguage: UiLanguage = "en";
 let downloaded: DownloadedState = {
   bergamot: { dirs: [] },
   transformers: { downloaded: false },
@@ -63,21 +74,45 @@ let busy = false;
 
 let packBytes: Record<string, number> = {};
 
-const COUNTRIES: { code: string; name: string; search: string }[] = [
-  ...new Set(Object.values(LANGUAGES).flatMap((meta) => meta.countries)),
-]
-  .map((code) => ({
-    code,
-    name: countryName(code),
-    search: `${countryName(code)} ${langsForCountry(code)
-      .map((lang) => LANGUAGES[lang]?.en ?? "")
-      .join(" ")}`.toLowerCase(),
-  }))
-  .sort((a, b) => a.name.localeCompare(b.name));
+const t = (key: string, values?: Record<string, string | number>) => tr(uiLanguage, key, values);
 
-function fillTarget() {
+type CountryItem = { code: string; name: string; search: string };
+let countries: CountryItem[] = [];
+
+function rebuildCountries(): void {
+  countries = [...new Set(Object.values(LANGUAGES).flatMap((meta) => meta.countries))]
+    .map((code) => {
+      const name = countryName(code, uiLanguage);
+      const search = [
+        countryName(code, "en"),
+        name,
+        ...langsForCountry(code).flatMap((lang) => [languageName(lang, "en"), languageName(lang, uiLanguage)]),
+      ]
+        .join(" ")
+        .toLowerCase();
+      return { code, name, search };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name, uiLanguage));
+}
+
+function fillUiLanguage(): void {
+  uiSelect.innerHTML = "";
+  const entries = [
+    { value: "auto", label: t("Automatic (browser)") },
+    ...UI_LANGUAGES.map((entry) => ({ value: entry.value, label: entry.native })),
+  ];
+  for (const entry of entries) {
+    const option = document.createElement("option");
+    option.value = entry.value;
+    option.textContent = entry.label;
+    option.selected = entry.value === settings.uiLanguage;
+    uiSelect.append(option);
+  }
+}
+
+function fillTarget(): void {
   targetSelect.innerHTML = "";
-  for (const { code, label } of TARGETS) {
+  for (const { code, label } of targetsFor(uiLanguage)) {
     const option = document.createElement("option");
     option.value = code;
     option.textContent = label;
@@ -85,6 +120,15 @@ function fillTarget() {
     targetSelect.append(option);
   }
 }
+
+function applyLocale(): void {
+  uiLanguage = resolveUiLanguage(settings.uiLanguage);
+  document.documentElement.lang = uiLanguage;
+  document.documentElement.dir = uiDirection(uiLanguage);
+  translateStaticText(document.body, uiLanguage);
+  translateStaticAttributes(document.body, uiLanguage);
+}
+
 
 function persist() {
   void writeSettings(settings);
@@ -98,7 +142,7 @@ let active = -1;
 let listOpen = false;
 
 function languageSuffix(code: string): string {
-  const names = langsForCountry(code).map((lang) => LANGUAGES[lang]?.en ?? lang);
+  const names = langsForCountry(code).map((lang) => languageName(lang, uiLanguage));
   return names.length > 0 ? names.join(", ") : "—";
 }
 
@@ -161,18 +205,19 @@ function buildItems(): Item[] {
   const chosen = new Set(settings.autoTranslate.countries);
   const items: Item[] = [];
 
-  for (const { code, label } of TARGETS) {
+  for (const { code, label } of targetsFor(uiLanguage)) {
     const meta = LANGUAGES[code];
     if (!meta) continue;
     const remaining = meta.countries.filter((country) => !chosen.has(country));
     if (remaining.length === 0) continue;
-    const optionLabel = `${label} — ${remaining.length} ${remaining.length === 1 ? "country" : "countries"}`;
-    const countryNames = remaining.map((country) => countryName(country)).join(" ");
+    const count = t(remaining.length === 1 ? "{n} country" : "{n} countries", { n: remaining.length });
+    const optionLabel = `${label} — ${count}`;
+    const countryNames = remaining.map((country) => countryName(country, uiLanguage)).join(" ");
     if (!matches(query, optionLabel, countryNames.toLowerCase())) continue;
     items.push({ value: `lang:${code}`, label: optionLabel, group: "Languages" });
   }
 
-  for (const country of COUNTRIES) {
+  for (const country of countries) {
     if (chosen.has(country.code)) continue;
     const optionLabel = `${flagOf(country.code)} ${country.name} — ${languageSuffix(country.code)}`;
     if (!matches(query, optionLabel, country.search)) continue;
@@ -206,8 +251,8 @@ function renderList() {
     const empty = document.createElement("div");
     empty.className = "combo-empty";
     empty.textContent = ruleInput.value.trim()
-      ? `Nothing matches “${ruleInput.value.trim()}”.`
-      : "Everything is already added.";
+      ? t("Nothing matches “{query}”.", { query: ruleInput.value.trim() })
+      : t("Everything is already added.");
     ruleList.append(empty);
     ruleInput.removeAttribute("aria-activedescendant");
     return;
@@ -219,7 +264,7 @@ function renderList() {
       group = item.group;
       const header = document.createElement("div");
       header.className = "combo-group";
-      header.textContent = group;
+      header.textContent = t(group);
       ruleList.append(header);
     }
     const option = document.createElement("div");
@@ -267,7 +312,7 @@ function choose(item: Item) {
 
 function renderTags() {
   const chosen = [...settings.autoTranslate.countries].sort((a, b) =>
-    countryName(a).localeCompare(countryName(b)),
+    countryName(a, uiLanguage).localeCompare(countryName(b, uiLanguage), uiLanguage),
   );
   tags.innerHTML = "";
   for (const code of chosen) {
@@ -275,42 +320,42 @@ function renderTags() {
     tag.className = "tag";
     const name = document.createElement("span");
     name.className = "tag-name";
-    name.textContent = `${flagOf(code)} ${countryName(code)}`;
+    name.textContent = `${flagOf(code)} ${countryName(code, uiLanguage)}`;
     const language = document.createElement("span");
     language.className = "tag-lang";
     language.textContent = languageSuffix(code);
     const remove = document.createElement("button");
     remove.type = "button";
     remove.textContent = "×";
-    remove.setAttribute("aria-label", `Remove ${countryName(code)}`);
+    remove.setAttribute("aria-label", t("Remove {country}", { country: countryName(code, uiLanguage) }));
     remove.addEventListener("click", () => removeCountry(code));
     tag.append(name, language, remove);
     tags.append(tag);
   }
   tagCount.textContent =
     chosen.length === 0
-      ? "No countries yet."
-      : `${chosen.length} ${chosen.length === 1 ? "country" : "countries"}`;
+      ? t("No countries yet.")
+      : t("Countries: {n}", { n: chosen.length });
   clearAll.hidden = chosen.length === 0;
 }
 
 function renderNote() {
   const { mode, countries } = settings.autoTranslate;
   if (mode === "always") {
-    modeNote.textContent = "Captions start On in every new chat. Choose “Only these” or “All except these” to limit it.";
+    modeNote.textContent = t("Captions start On in every new chat. Choose “Only these” or “All except these” to limit it.");
     return;
   }
   if (mode === "only") {
     modeNote.textContent =
       countries.length === 0
-        ? "Captions start Off in every new chat — add a language or country below."
-        : `Captions start On only for ${countries.length} ${countries.length === 1 ? "country" : "countries"}. The toolbar can turn them On for a chat.`;
+        ? t("Captions start Off in every new chat — add a language or country below.")
+        : t("Captions start On only in the selected countries. The toolbar can turn them On for a chat.");
     return;
   }
   modeNote.textContent =
     countries.length === 0
-      ? "Nothing is excluded, so captions start On in every new chat."
-      : `Captions start On everywhere except ${countries.length} ${countries.length === 1 ? "country" : "countries"}.`;
+      ? t("Nothing is excluded, so captions start On in every new chat.")
+      : t("Captions start On everywhere except in the selected countries.");
 }
 
 function render() {
@@ -391,8 +436,7 @@ async function downloadDirs(dirs: string[]): Promise<void> {
   downloadMissing.disabled = true;
   clearCache.disabled = true;
   for (const input of engineInputs) input.disabled = true;
-  const label = `${dirs.length} pack${dirs.length === 1 ? "" : "s"}`;
-  downloadMissing.textContent = "Downloading…";
+  downloadMissing.textContent = t("Downloading…");
   packStatus.classList.add("hide");
   showProgress(packProgressWrap, packProgress, 0);
   let failure = "";
@@ -400,7 +444,7 @@ async function downloadDirs(dirs: string[]): Promise<void> {
     await engine.downloadDirs(dirs, (progress) => {
       showProgress(packProgressWrap, packProgress, progress);
       packStatus.className = "sub";
-      packStatus.textContent = `Downloading ${label}… ${Math.round(progress * 100)}%`;
+      packStatus.textContent = t("Downloading packs… {pct}%", { pct: Math.round(progress * 100) });
       packStatus.classList.remove("hide");
     });
   } catch (error) {
@@ -440,7 +484,7 @@ async function downloadTfModel(): Promise<void> {
       tfStatus.className = "sub";
       const pct = Math.round(progress * 100);
       tfStatus.textContent =
-        progress >= 0.99 ? "Warming up model…" : `Downloading model… ${pct}%`;
+        progress >= 0.99 ? t("Warming up model…") : t("Downloading model… {pct}%", { pct });
       tfStatus.classList.remove("hide");
     });
   } catch (error) {
@@ -487,10 +531,10 @@ function renderPacks() {
     empty.className = "pack-empty";
     empty.textContent =
       settings.autoTranslate.mode === "only"
-        ? "Nothing to download yet. Add countries above to choose languages."
-        : "Nothing to download: your rules exclude every language.";
+        ? t("Nothing to download yet. Add countries above to choose languages.")
+        : t("Nothing to download: your rules exclude every language.");
     packRows.append(empty);
-    packCount.textContent = "No languages";
+    packCount.textContent = t("No languages");
   } else {
     const grid = document.createElement("div");
     grid.className = "pack-grid";
@@ -508,42 +552,43 @@ function renderPacks() {
       }`;
       chip.title = `${meta.native} · ${dirs.join(", ")} · ${
         supported.length === 0
-          ? "Not available"
+          ? t("Not available")
           : partial
-            ? "One-way only"
+            ? t("One-way only")
             : installed
-              ? "Ready"
-              : "Not downloaded"
+              ? t("Ready")
+              : t("Not downloaded")
       }`;
       const dot = document.createElement("span");
       dot.className = "pack-dot";
       dot.setAttribute("aria-hidden", "true");
       const name = document.createElement("span");
       name.className = "pack-name";
-      name.textContent = meta.en;
+      name.textContent = languageName(lang, uiLanguage);
       const tail = document.createElement("span");
       tail.className = "pack-tail";
       tail.textContent =
         supported.length === 0
-          ? "Unavailable"
+          ? t("Unavailable")
           : partial
-            ? "One-way"
+            ? t("One-way")
             : installed
               ? bytes > 0
                 ? formatBytes(bytes)
-                : "Ready"
+                : t("Ready")
               : "";
       chip.append(dot, name, tail);
       grid.append(chip);
     }
     packRows.append(grid);
-    packCount.textContent = `${required.length - missing.length}/${required.length} pack${
-      required.length === 1 ? "" : "s"
-    }`;
+    packCount.textContent = t("Packs: {done}/{total}", {
+      done: required.length - missing.length,
+      total: required.length,
+    });
   }
 
   downloadMissing.classList.toggle("hide", ordered.length === 0 || missing.length === 0);
-  downloadMissing.textContent = `Download ${missing.length} pack${missing.length === 1 ? "" : "s"}`;
+  downloadMissing.textContent = t("Download packs ({n})", { n: missing.length });
   clearCache.hidden = downloaded.bergamot.dirs.length === 0;
 }
 
@@ -556,22 +601,22 @@ function renderTransformers() {
   tfDownload.hidden = tf.downloaded;
   tfDelete.hidden = !tf.downloaded;
   tfDevice.hidden = !tf.downloaded;
-  tfDevice.textContent = `Device: ${device === "webgpu" ? "WebGPU" : "CPU (WASM)"}`;
+  tfDevice.textContent = t("Device: {device}", { device: device === "webgpu" ? "WebGPU" : "CPU (WASM)" });
   tfModelSub.textContent = high
-    ? "NLLB-200 distilled 1.3B · quantized ONNX. Better translations; larger download."
-    : "NLLB-200 distilled 600M · quantized ONNX. The default; fastest.";
-  tfDownload.textContent = high ? "Download 1.3B model" : "Download 600M model";
+    ? t("NLLB-200 distilled 1.3B · quantized ONNX. Better translations; larger download.")
+    : t("NLLB-200 distilled 600M · quantized ONNX. The default; fastest.");
+  tfDownload.textContent = high ? t("Download 1.3B model") : t("Download 600M model");
   tfModelNote.textContent = gpu
     ? high
-      ? "WebGPU available — this is the quality pick; more memory and a slower first load."
-      : "WebGPU available. Switch to 1.3B only if you want more quality; 600M stays faster."
+      ? t("WebGPU available — this is the quality pick; more memory and a slower first load.")
+      : t("WebGPU available. Switch to 1.3B only if you want more quality; 600M stays faster.")
     : high
-      ? "No WebGPU — 1.3B works on CPU but is much slower. 600M is the safer default."
-      : "No WebGPU — 600M is the right default for this machine.";
+      ? t("No WebGPU — 1.3B works on CPU but is much slower. 600M is the safer default.")
+      : t("No WebGPU — 600M is the right default for this machine.");
   tfModelNote.className = `engine-note${!gpu && high ? " warn" : ""}`;
   gpuBadge.textContent = gpu
-    ? "WebGPU available."
-    : "No WebGPU detected — CPU mode is active.";
+    ? t("WebGPU available.")
+    : t("No WebGPU detected — CPU mode is active.");
   gpuBadge.className = `engine-note${gpu ? "" : " warn"}`;
 }
 
@@ -591,12 +636,12 @@ async function renderReadiness() {
       isEngineReadyForTarget("transformers", target, downloaded) || availability === "available";
     readiness.className = `status-line ${ready ? "ok" : "off"}`;
     testTranslation.classList.toggle("hide", !ready);
-    readinessTitle.textContent = ready ? "Translations ready" : "Translation is off";
+    readinessTitle.textContent = ready ? t("Translations ready") : t("Translation is off");
     readinessText.textContent = ready
-      ? "Every supported language works offline."
+      ? t("Every supported language works offline.")
       : settings.model === "1.3b"
-        ? "Download the 1.3B model below to start translating."
-        : "Download the model below to start translating.";
+        ? t("Download the 1.3B model below to start translating.")
+        : t("Download the model below to start translating.");
     return;
   }
 
@@ -607,17 +652,17 @@ async function renderReadiness() {
   testTranslation.classList.toggle("hide", !ready);
 
   if (empty) {
-    readinessTitle.textContent = "No languages allowed";
-    readinessText.textContent = "Add countries above to choose which packs to download.";
+    readinessTitle.textContent = t("No languages allowed");
+    readinessText.textContent = t("Add countries above to choose which packs to download.");
   } else if (available === 0) {
-    readinessTitle.textContent = "No pack for these languages";
-    readinessText.textContent = "Try Transformers.js, or change the rules above.";
+    readinessTitle.textContent = t("No pack for these languages");
+    readinessText.textContent = t("Try Transformers.js, or change the rules above.");
   } else if (ready) {
-    readinessTitle.textContent = "Translations ready";
-    readinessText.textContent = "Every allowed language has its pack.";
+    readinessTitle.textContent = t("Translations ready");
+    readinessText.textContent = t("Every allowed language has its pack.");
   } else {
-    readinessTitle.textContent = "Translation is off";
-    readinessText.textContent = `${missing.length} pack${missing.length === 1 ? "" : "s"} still to download.`;
+    readinessTitle.textContent = t("Translation is off");
+    readinessText.textContent = t("Packs missing: {n}", { n: missing.length });
   }
 }
 
@@ -715,7 +760,7 @@ async function testCurrentPair() {
   const pair = testPair();
   testOut.classList.remove("hide", "error");
   testOut.className = "output";
-  testOut.textContent = "Translating a sample…";
+  testOut.textContent = t("Translating a sample…");
   const sample = SAMPLES[pair.from] ?? "Hello there";
   try {
     const result = await engine.translate(pair, sample);
@@ -723,17 +768,17 @@ async function testCurrentPair() {
   } catch (error) {
     testOut.className = "output error";
     testOut.textContent =
-      error instanceof Error ? error.message : "The local engine could not translate this sample.";
+      error instanceof Error ? error.message : t("The local engine could not translate this sample.");
   }
 }
 
 function relative(at: number): string {
   const seconds = Math.max(0, Math.round((Date.now() - at) / 1000));
-  if (seconds < 45) return "just now";
+  if (seconds < 45) return t("just now");
   const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 60) return t("{n} min ago", { n: minutes });
   const hours = Math.round(minutes / 60);
-  return `${hours} h ago`;
+  return t("{n} h ago", { n: hours });
 }
 
 async function renderInjection() {
@@ -743,19 +788,29 @@ async function renderInjection() {
   };
   const seen = stored.tsLastSeen;
   if (seen?.host && seen.at) {
-    status.textContent = `Toolbar active on ${seen.host} · ${relative(seen.at)}.`;
+    status.textContent = t("Toolbar active on {host} · {time}.", { host: seen.host, time: relative(seen.at) });
     return;
   }
-  status.textContent =
-    "Toolbar not seen yet — after installing, refresh the site tab (Chrome only injects into pages loaded after the reload).";
+  status.textContent = t(
+    "Toolbar not seen yet — after installing, refresh the site tab (Chrome only injects into pages loaded after the reload).",
+  );
 }
 
 async function init() {
   settings = await loadSettings();
+  applyLocale();
+  rebuildCountries();
+  fillUiLanguage();
+  fillTarget();
   engine.setKind(settings.engine);
   engine.setModel(settings.model);
   void renderInjection();
-  fillTarget();
+
+  uiSelect.addEventListener("change", async () => {
+    settings = { ...settings, uiLanguage: normalizeUiLanguage(uiSelect.value) };
+    await writeSettings(settings);
+    location.reload();
+  });
 
   welcome.classList.toggle(
     "hide",
@@ -828,7 +883,7 @@ async function init() {
   downloadMissing.addEventListener("click", () => void downloadEverythingMissing());
   clearCache.addEventListener("click", async () => {
     if (downloaded.bergamot.dirs.length === 0) return;
-    if (!window.confirm("Clear all downloaded language packs? They can be downloaded again.")) return;
+    if (!window.confirm(t("Clear all downloaded language packs? They can be downloaded again."))) return;
     await engine.deleteDirs(downloaded.bergamot.dirs);
     await refreshDownloads();
   });

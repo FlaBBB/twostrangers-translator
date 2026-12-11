@@ -98,7 +98,11 @@ describe("bundle boundaries", () => {
       "translator-worker",
       "onnxruntime",
       "huggingface",
-      "Transformers",
+      "@huggingface/transformers",
+      "onnxruntime-web",
+      "bergamot-translator",
+      "AutoTokenizer",
+      "AutoModelForSeq2SeqLM",
     ]) {
       expect(content.includes(needle), needle).toBe(false);
     }
