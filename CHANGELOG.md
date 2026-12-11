@@ -28,7 +28,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Caption start choices renamed **Everywhere**, **Only some countries**, and **Everywhere except some countries**.
 - The Lightweight (Bergamot) option now states its quality tradeoff: more literal wording, closer to word-for-word, with more mistakes than Recommended.
 - The toolbar uses a labelled **Translate** action and a conventional settings gear in place of the ambiguous panel and filter icons.
-- The manual translator translates on Enter (Shift+Enter adds a line), exposes a text **Swap** action, shows full language names, and offers a shorter **Insert** action.
+- The manual translator translates on Enter (Shift+Enter adds a line), has a **Swap** button between the language selectors, shows full language names, and offers a shorter **Insert** action.
 - **Test translation** now reports how many milliseconds the sample took on this computer.
 - Interface and setup language changes re-render in place instead of reloading the page.
 - Larger controls, visible focus states, no pre-animation hidden content, and desktop-first layout; motion respects reduced motion.
