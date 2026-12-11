@@ -329,9 +329,6 @@ export function createBar(options: BarOptions) {
   text.addEventListener("keydown", (event) => {
     if ((event.metaKey || event.ctrlKey) && event.key === "Enter") void run();
   });
-  panel.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") hide();
-  });
   go.addEventListener("click", () => void run());
   copy.addEventListener("click", () => {
     if (lastResult) void navigator.clipboard.writeText(lastResult);

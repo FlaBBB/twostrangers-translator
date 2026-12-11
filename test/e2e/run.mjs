@@ -213,7 +213,7 @@ try {
   await page.locator('[aria-label="Open translation bar"]').click();
   await page.locator(".ts-bar .panel.open").waitFor();
   await page.locator(".ts-bar textarea").press("Escape");
-  check("bar closes with Escape", !(await page.locator(".ts-bar .panel").isVisible()));
+  check("Escape leaves the bar open", await page.locator(".ts-bar .panel").isVisible());
 
   // 11. Drag moves the toolbar and persists.
   const before = await page.locator(".ts-toolbar").evaluate((el) => el.getBoundingClientRect().left);

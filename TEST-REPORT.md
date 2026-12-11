@@ -43,7 +43,7 @@ Chrome 151 stable ignores `--load-extension`, so extension-loading tests use Pla
 7. `except KR` suppresses Korean and leaves Japanese alone (country rules, not message-language rules).
 8. Toolbar override (`Auto → On`) forces a caption; `Next` resets it to `Auto`.
 9. Unsupported language shows `!`, never a caption; own messages are never captioned.
-10. Translation bar defaults to my language → the stranger's, translates, inserts into the composer, closes with × and with Escape.
+10. Translation bar defaults to my language → the stranger's, translates, inserts into the composer, closes with ×; Escape leaves it open.
 11. The toolbar drags and remembers its position (`ts:toolbar.pos`).
 11b. The toolbar collapses to the app icon, the icon loads from the extension, it stays collapsed after a reload, and expands again.
 11c. The settings switch hides the toolbar live and restores it.
