@@ -17,14 +17,15 @@ Chrome 151 stable ignores `--load-extension`, so extension-loading tests use Pla
 
 | Suite | Command | Result |
 |---|---|---|
-| Unit | `bun run test` | **79 passed** |
-| Browser E2E | `bun run test:e2e` | **74 passed** |
-| Live smoke | `bun run test:live` | **6 passed** |
+| Unit | `bun run test` | **85 passed** |
+| Browser E2E | `bun run test:e2e` | **78 passed** |
+| Live smoke | `bun run test:live` | **8 passed** |
 
 ### Unit coverage
 
 - `gate`: country matching, case folding, unknown country, `always` / `only` / `except`, empty lists, override in both directions, same-language vs unsupported ordering, zh variants.
 - `languages`: 39 entries; country expansion; `baseLang`/`sameLang`/`replyTargetFor`; every tag has a unique FLORES-200 code; `floresCode` exact values (`zh-Hant → zho_Hant`, `no → nob_Latn`); Bergamot directions (`ja→en`, `en→ja`, pivoted `ja→id = ja-en, en-id`, `zh-Hant→ja = zh_hant-en, en-ja`); two-way unions (`ja↔en = ja-en, en-ja`; pivoted `ja↔id = ja-en, en-id, id-en, en-ja`).
+- `signal`: matched frames read nested and top-level country codes, invalid codes become null, waiting/next/stop/peer-left pass, unknown or non-JSON payloads are ignored.
 - `detector`: Spanish, English and French phrases via ELD; Japanese, Russian and Arabic via script; short noise (`ok`, `haha`) returns null; Nepali stays out of the subset.
 - `readiness`: storage sanitization, target readiness with direct and pivoted packs, `zh-Hant` mapping, Transformers.js model flag, byte formatting.
 - `settings`: v3 → v4 migration defaults to Bergamot, invalid engine sanitizes to Bergamot, Transformers.js round-trips, version stays 4.
@@ -46,6 +47,7 @@ Chrome 151 stable ignores `--load-extension`, so extension-loading tests use Pla
 7. `except KR` suppresses Korean and leaves Japanese alone (country rules, not message-language rules).
 8. Toolbar override (`Auto → On`) forces a caption; `Next` resets it to `Auto`.
 9. Unsupported language shows `!`, never a caption; own messages are never captioned.
+9b. A late-mounted thread is adopted, a thread without `#thread` is found via its shell class, a `matched` signal readies the toolbar and carries `KR`, and the late thread receives captions.
 10. Translation bar defaults to my language → the stranger's, translates, inserts into the composer, closes with ×; Escape leaves it open.
 11. The toolbar drags and remembers its position (`ts:toolbar.pos`).
 11b. The toolbar collapses to the app icon, the icon loads from the extension, it stays collapsed after a reload, and expands again.
@@ -65,6 +67,7 @@ Beyond the fake-engine suites, the real Bergamot path was exercised in Playwrigh
 | `ts:engine:translate` ja→en for `こんにちは` | `hello` |
 | Full chat caption path, no fakes (`?real=1` replica) | toolbar `Auto`, caption `hello`, original untouched |
 | Real batch containing an unavailable direction (Japan + Croatia) | Croatian shown as `One-way`; scope required `ja-en`, `en-ja`, `en-hr`; **Download 3 packs** → `3/3 packs`, `Translations ready`, no error toast, **Clear cache** visible |
+| Live matchmaking bridge | `window.__tsWsHooked === true`; a `matched`/KR signal sets `data-ts-signal=matched` and `data-ts-country=KR` |
 
 Two issues were found and fixed during this validation:
 

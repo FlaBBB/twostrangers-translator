@@ -7,9 +7,9 @@ const manifest = JSON.parse(readFileSync(join(DIST, "manifest.json"), "utf8"));
 const read = (file: string) => readFileSync(join(DIST, file), "utf8");
 
 describe("shipped manifest", () => {
-  test("is MV3 and works on Chromium 109+", () => {
+  test("is MV3 and works on Chromium 111+", () => {
     expect(manifest.manifest_version).toBe(3);
-    expect(Number(manifest.minimum_chrome_version)).toBe(109);
+    expect(Number(manifest.minimum_chrome_version)).toBe(111);
   });
 
   test("requests storage, offscreen, and only the download origins", () => {
@@ -28,10 +28,20 @@ describe("shipped manifest", () => {
     });
   });
 
-  test("content script is scoped to the one origin", () => {
-    expect(manifest.content_scripts).toHaveLength(1);
-    expect(manifest.content_scripts[0].matches).toEqual(["https://twostrangers.pages.dev/*"]);
-    expect(manifest.content_scripts[0].js).toEqual(["content.js"]);
+  test("content scripts are scoped to the one origin", () => {
+    expect(manifest.content_scripts).toHaveLength(2);
+    const [injected, isolated] = manifest.content_scripts;
+    expect(injected).toMatchObject({
+      matches: ["https://twostrangers.pages.dev/*"],
+      js: ["injected.js"],
+      run_at: "document_start",
+      world: "MAIN",
+    });
+    expect(isolated).toMatchObject({
+      matches: ["https://twostrangers.pages.dev/*"],
+      js: ["content.js"],
+      run_at: "document_idle",
+    });
   });
 
   test("every referenced file exists", () => {
@@ -41,7 +51,7 @@ describe("shipped manifest", () => {
       "offscreen.html",
       "offscreen.js",
       ...Object.values(manifest.icons),
-      ...manifest.content_scripts[0].js,
+      ...manifest.content_scripts.flatMap((script: { js: string[] }) => script.js),
     ];
     for (const file of referenced) expect(existsSync(join(DIST, file)), file).toBe(true);
   });
@@ -98,6 +108,13 @@ describe("bundle boundaries", () => {
     for (const needle of ["import(", "new Function", "eval("]) {
       expect(content.includes(needle), needle).toBe(false);
     }
+  });
+
+  test("the matchmaking hook is a main-world WebSocket wrapper", () => {
+    const injected = read("injected.js");
+    expect(injected.includes("WebSocket")).toBe(true);
+    expect(injected.includes("__ts_ws_hello")).toBe(true);
+    expect(injected.includes("fetch(")).toBe(false);
   });
 
   test("downloads live only in the offscreen bundle", () => {

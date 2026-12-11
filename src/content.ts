@@ -1,8 +1,9 @@
-import { bubbleOf, findInput, findThread, sideOf } from "./adapter";
+import { SELECTORS, bubbleOf, findInput, findThread, sideOf } from "./adapter";
 import { createAffordance } from "./affordance";
 import { createBar } from "./bar";
 import { badgeFor, createCaption } from "./caption";
 import { createEngine, type Pair } from "./engine";
+import { parseSignal } from "./signal";
 import { decide } from "./gate";
 import { LANGUAGES, baseLang, replyTargetFor } from "./languages";
 import { hasLetters, mask, unmask } from "./mask";
@@ -52,7 +53,7 @@ const bar = createBar({
 
 const toolbar = createToolbar({
   onCycle() {
-    if (!chatMounted) return;
+    if (!chatMounted && !sessionActive) return;
     session.override =
       session.override === "auto" ? "on" : session.override === "on" ? "off" : "auto";
     updateToolbar();
@@ -65,13 +66,16 @@ const toolbar = createToolbar({
 });
 
 let chatMounted = false;
+let sessionActive = false;
+let mountedThread: HTMLElement | null = null;
+let nextBound = false;
 
 function updateToolbar(error?: string) {
   toolbar.update({
     mode: session.override,
     target: settings?.target ?? "en",
     country: session.country,
-    ready: chatMounted,
+    ready: chatMounted || sessionActive,
     setup: !settings?.onboarded,
     barOpen: bar.isOpen(),
     error,
@@ -261,30 +265,70 @@ function handleNode(node: HTMLElement) {
 }
 
 function mountChat(): boolean {
-  if (chatMounted) return false;
-  const thread = findThread();
-  if (!thread) return false;
-  chatMounted = true;
-  start(thread);
-  updateToolbar();
-  return true;
+  return ensureChat();
 }
 
 function start(thread: HTMLElement) {
   const observer = new MutationObserver((records) => {
     for (const record of records) {
       for (const added of record.addedNodes) {
-        if (added instanceof HTMLElement) handleNode(added);
+        if (!(added instanceof HTMLElement)) continue;
+        if (added.matches(".msg, .sys")) handleNode(added);
+        else added.querySelectorAll<HTMLElement>(".msg, .sys").forEach(handleNode);
       }
     }
   });
-  observer.observe(thread, { childList: true, subtree: false });
-
-  document
-    .querySelector<HTMLElement>("#nextBtn")
-    ?.addEventListener("click", () => resetSession(), { capture: true });
+  observer.observe(thread, { childList: true, subtree: true });
 
   document.querySelectorAll<HTMLElement>(".msg.them").forEach((row) => void handleMessage(row));
+}
+
+/** The site can mount or replace the thread after injection; adopt it then. */
+function ensureChat(): boolean {
+  const thread = findThread();
+  if (!thread) return false;
+  if (chatMounted && thread === mountedThread) return false;
+  mountedThread = thread;
+  chatMounted = true;
+  start(thread);
+  updateToolbar();
+  return true;
+}
+
+function listenForSignals() {
+  window.addEventListener("message", (event) => {
+    if (event.source !== window) return;
+    const signal = parseSignal((event.data as { __ts_ws?: unknown } | null)?.__ts_ws);
+    if (!signal) return;
+
+    document.documentElement.dataset.tsSignal = signal.type;
+    if (signal.type === "matched") {
+      sessionActive = true;
+      document.documentElement.dataset.tsCountry = signal.country ?? "";
+      resetSession(signal.country);
+      ensureChat();
+    } else if (signal.type === "waiting" || signal.type === "next" || signal.type === "stop") {
+      sessionActive = false;
+      document.documentElement.dataset.tsCountry = "";
+      resetSession(null);
+    }
+    updateToolbar();
+  });
+  // The page script buffered any frames that arrived before this listener.
+  window.postMessage({ __ts_ws_hello: true }, location.origin);
+}
+
+function bindNext() {
+  if (nextBound) return;
+  nextBound = true;
+  document.addEventListener(
+    "click",
+    (event) => {
+      const target = event.target as Element | null;
+      if (target?.closest(SELECTORS.next)) resetSession();
+    },
+    { capture: true },
+  );
 }
 
 chrome.runtime.onMessage.addListener((message: unknown, _sender, reply) => {
@@ -347,11 +391,15 @@ chrome.storage.onChanged.addListener((changes) => {
 });
 
 function watchForChat() {
-  if (chatMounted) return;
-  const observer = new MutationObserver(() => {
-    if (mountChat()) observer.disconnect();
-  });
-  observer.observe(document.body, { childList: true, subtree: true });
+  // A site update can add or replace #thread without a navigation. A light
+  // poll is cheaper and more reliable than observing every mutation of the app.
+  setInterval(() => {
+    if (!mountedThread || !mountedThread.isConnected) mountChat();
+    else {
+      const thread = findThread();
+      if (thread && thread !== mountedThread) mountChat();
+    }
+  }, 1500);
 }
 
 async function init() {
@@ -367,10 +415,10 @@ async function init() {
   engine.setKind(settings.engine);
   document.body.append(bar.host);
   syncToolbar();
-  if (!mountChat()) {
-    updateToolbar();
-    watchForChat();
-  }
+  listenForSignals();
+  bindNext();
+  if (!mountChat()) updateToolbar();
+  watchForChat();
   await refreshReadiness();
 }
 

@@ -49,7 +49,7 @@ bun install
 bun run build          # writes dist/ (includes WASM runtimes and ort assets)
 ```
 
-1. Open `chrome://extensions` in Chromium/Chrome **109+** on desktop.
+1. Open `chrome://extensions` in Chromium/Chrome **111+** on desktop.
 2. Enable **Developer mode**.
 3. **Load unpacked** → select `dist/`.
 4. Open the extension options and download at least one language pack (Bergamot) or the NLLB model (Transformers.js).
@@ -73,7 +73,9 @@ The extension is not published to the Chrome Web Store.
 ```mermaid
 flowchart LR
   msg[".msg.them .bubble"] --> obs[MutationObserver on #thread]
-  obs --> gate{decide}
+  ws["site socket: matched / waiting / next / left"] --> sess[session + country]
+  sess --> gate{decide}
+  obs --> gate
   gate --> det[script + ELD detector]
   det --> eng[OffscreenEngine]
   eng --> bg[service worker router]
@@ -89,6 +91,7 @@ flowchart LR
 
 - `src/adapter.ts` owns every selector. If the site renames a class, this is the only file to touch.
 - `src/gate.ts` is pure: country rules + override + same-language + support → a decision with a reason.
+- `src/injected.ts` runs in the page's main world at document start, mirrors only the site's matchmaking control frames (`matched`, `waiting`, `next`, `stop`, `peer-left`) to the content script, and buffers them until it is listening. `src/signal.ts` parses them; `matched` carries the country and makes the toolbar ready even if the DOM thread mounts late or changes its id.
 - `src/detector.ts` combines deterministic script detection with `eld/small`, restricted to the 39 supported languages.
 - `src/engine.ts` is the client side: `OffscreenEngine` proxies over `chrome.runtime`, `FakeEngine` powers the E2E suite, and the pre-download gate lives here.
 - `src/offscreen.ts` hosts both engines: Mozilla's registry, gzip decompression, SHA-256 verification, Cache Storage packs, Bergamot's WASM worker, and the NLLB pipeline. It never sees chat text outside the process.
@@ -123,7 +126,7 @@ bun run test:live   # live site smoke test
 bun run test:all    # all three
 ```
 
-Current status: **79 unit, 74 browser, 6 live — all passing.** Details in [TEST-REPORT.md](TEST-REPORT.md).
+Current status: **85 unit, 78 browser, 8 live — all passing.** Details in [TEST-REPORT.md](TEST-REPORT.md).
 
 The E2E suite loads the real extension into Chromium and drives a local replica of the site (`test/site/`). A page-local `ts:fake` flag swaps in a deterministic engine, including "downloadable / not downloaded" modes for the gate. Run the replica by hand:
 
@@ -141,6 +144,8 @@ src/
   caption.ts     shadow-DOM caption (+ Open Settings action)
   content.ts     observer, session, readiness, wiring
   detector.ts    script detection + eld/small
+  injected.ts    main-world WebSocket control-frame hook
+  signal.ts      matched/waiting/next/stop/peer-left parsing
   engine.ts      OffscreenEngine client, FakeEngine, pre-download gate
   offscreen.ts   Bergamot + Transformers.js runtimes, registry, Cache Storage
   readiness.ts   downloaded-state parsing and target readiness
@@ -168,4 +173,5 @@ scripts/         screenshot generator
 - Host access: the chat origin, `storage.googleapis.com` (Mozilla models), `huggingface.co` and `*.hf.co` (NLLB weights). Those three download hosts are used only by user-pressed download buttons.
 - `content.js` contains no `fetch`, `XMLHttpRequest`, WebSocket, dynamic import, or ML runtime; enforced by a test over the built bundle.
 - Download code exists only in `offscreen.js`. Chat text goes content → service worker → offscreen and back, all inside the extension.
+- The main-world hook sees only matchmaking control frames; chat text never travels over that socket and is not copied by the hook.
 - Country and language names come from `Intl.DisplayNames`.

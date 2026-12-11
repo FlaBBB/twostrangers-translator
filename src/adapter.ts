@@ -2,13 +2,14 @@
 // the only file that should change when a class name moves.
 
 export const SELECTORS = {
-  thread: "#thread",
+  // The site has renamed ids before; the shell class is the stable fallback.
+  thread: "#thread, .chat-shell .thread, main.thread",
   message: ".msg",
   bubble: ".bubble",
   system: ".sys",
   time: ".time",
-  next: "#nextBtn",
-  input: "#input",
+  next: "#nextBtn, .chat-actions .btn",
+  input: "#input, #composer textarea",
   composer: "#composer",
 } as const;
 

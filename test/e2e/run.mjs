@@ -7,6 +7,13 @@ const ORIGIN = "https://twostrangers.pages.dev";
 const EXT = resolve("dist");
 const indexHtml = await readFile("test/site/index.html", "utf8");
 const chatHtml = await readFile("test/site/chat.html", "utf8");
+const fakePage = (body, script = "") =>
+  `<!doctype html><html><head><meta charset="utf-8"><script>localStorage.setItem("ts:fake", "{}")</script></head><body>${body}<script>${script}</script></body></html>`;
+const classThreadHtml = fakePage('<div class="chat-shell"><main class="thread"></main></div>');
+const lateThreadHtml = fakePage(
+  "",
+  'setTimeout(() => { const shell = document.createElement("div"); shell.className = "chat-shell"; shell.innerHTML = \'<main class="thread"></main>\'; document.body.append(shell); }, 2000);',
+);
 const results = [];
 const check = (name, ok, extra = "") => results.push({ name, ok: Boolean(ok), extra });
 
@@ -25,11 +32,15 @@ const context = await chromium.launchPersistentContext(userDataDir, {
 
 await context.route(`${ORIGIN}/**`, (route) => {
   const path = new URL(route.request().url()).pathname;
-  route.fulfill({
-    status: 200,
-    contentType: "text/html; charset=utf-8",
-    body: path.startsWith("/chat") ? chatHtml : indexHtml,
-  });
+  const body =
+    path === "/class-thread"
+      ? classThreadHtml
+      : path === "/late-thread"
+        ? lateThreadHtml
+        : path.startsWith("/chat")
+          ? chatHtml
+          : indexHtml;
+  route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body });
 });
 
 let sw = context.serviceWorkers()[0];
@@ -37,9 +48,12 @@ if (!sw) sw = await context.waitForEvent("serviceworker");
 
 const page = await context.newPage();
 const errors = [];
-page.on("pageerror", (error) => errors.push(String(error)));
+page.on("pageerror", (error) => errors.push(error.stack ?? String(error)));
 page.on("console", (msg) => {
-  if (msg.type() === "error") errors.push(msg.text());
+  if (msg.type() === "error") {
+    const loc = msg.location();
+    errors.push(`${msg.text()} @ ${loc.url}:${loc.lineNumber}`);
+  }
 });
 
 async function setSettings(patch) {
@@ -146,6 +160,54 @@ try {
   check("bar downloads and translates in place", true);
   await gateChat.close();
   await page.evaluate(() => localStorage.removeItem("ts:bar.langs"));
+
+  // 2c. The chat shell can mount late or lose its id; the toolbar must follow.
+  const lateThread = await context.newPage();
+  await lateThread.goto(`${ORIGIN}/late-thread`, { waitUntil: "domcontentloaded" });
+  await lateThread.locator(".ts-toolbar").waitFor();
+  await lateThread.locator(".ts-toolbar .label", { hasText: "No chat" }).waitFor({ timeout: 4000 });
+  await lateThread.evaluate(() =>
+    window.postMessage(
+      { __ts_ws: { t: "matched", country: { code: "KR", name: "South Korea" } } },
+      location.origin,
+    ),
+  );
+  await lateThread.locator(".ts-toolbar .label", { hasText: "Auto" }).waitFor({ timeout: 4000 });
+  check("a matched signal readies the toolbar", true);
+  await lateThread.waitForFunction(
+    () =>
+      document.documentElement.dataset.tsSignal === "matched" &&
+      document.documentElement.dataset.tsCountry === "KR",
+  );
+  check("the matched signal carries the country", true);
+  await lateThread.waitForFunction(
+    () => Boolean(document.querySelector("#thread, .chat-shell .thread")),
+    null,
+    { timeout: 5000 },
+  );
+  await lateThread.evaluate(() => {
+    const thread = document.querySelector("#thread, .chat-shell .thread");
+    if (!thread) return;
+    const row = document.createElement("div");
+    row.className = "msg them";
+    const bubble = document.createElement("div");
+    bubble.className = "bubble";
+    bubble.textContent = "こんにちは";
+    row.append(bubble);
+    thread.append(row);
+  });
+  await lateThread
+    .locator(".msg.them .ts-caption-host .text", { hasText: "[en] こんにちは" })
+    .waitFor({ timeout: 6000 });
+  check("a late thread receives captions", true);
+  await lateThread.close();
+
+  const classThread = await context.newPage();
+  await classThread.goto(`${ORIGIN}/class-thread`, { waitUntil: "domcontentloaded" });
+  await classThread.locator(".ts-toolbar").waitFor();
+  await classThread.locator(".ts-toolbar .label", { hasText: "Auto" }).waitFor({ timeout: 5000 });
+  check("a thread without the old id is adopted", true);
+  await classThread.close();
 
   // 3. A Japanese message gets a translated caption and a country badge.
   await page.evaluate(() => ts.connect("JP", "Japan"));

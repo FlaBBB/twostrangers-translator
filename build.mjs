@@ -29,13 +29,15 @@ async function build(entrypoints, format) {
 
 // Content/background/options stay small and network-free. The ML runtimes are
 // bundled only into the offscreen document.
-await build(["src/content.ts", "src/background.ts", "src/options.ts"], "iife");
+await build(["src/content.ts", "src/background.ts", "src/options.ts", "src/injected.ts"], "iife");
 await build(["src/offscreen.ts"], "esm");
 
 const manifest = JSON.parse(await readFile("src/manifest.json", "utf8"));
 if (dev) {
   manifest.name += " (dev)";
-  manifest.content_scripts[0].matches.push("http://127.0.0.1/*", "http://localhost/*");
+  for (const script of manifest.content_scripts) {
+    script.matches.push("http://127.0.0.1/*", "http://localhost/*");
+  }
   manifest.host_permissions.push("http://127.0.0.1/*", "http://localhost/*");
   manifest.web_accessible_resources[0].matches.push("http://127.0.0.1/*", "http://localhost/*");
 }

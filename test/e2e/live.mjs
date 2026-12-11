@@ -35,6 +35,21 @@ async function probeExtension() {
     check("extension injected the toolbar", (await page.locator(".ts-toolbar").count()) === 1);
     await page.locator(".ts-toolbar .label", { hasText: "Download packs" }).waitFor({ timeout: 8000 });
     check("a fresh profile offers downloads instead of translating", true);
+    check("the matchmaking hook is installed", await page.evaluate(() => window.__tsWsHooked === true));
+    await page.evaluate(() =>
+      window.postMessage(
+        { __ts_ws: { t: "matched", country: { code: "KR", name: "South Korea" } } },
+        location.origin,
+      ),
+    );
+    await page.waitForFunction(
+      () =>
+        document.documentElement.dataset.tsSignal === "matched" &&
+        document.documentElement.dataset.tsCountry === "KR",
+      null,
+      { timeout: 5000 },
+    );
+    check("a matched signal updates the live session", true);
     check("no page errors on the live site", errors.length === 0, errors.join(" | "));
   } finally {
     await context.close();
