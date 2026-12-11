@@ -51,6 +51,15 @@ ort.wasm.wasmPaths = chrome.runtime.getURL("ort/");
 // fall back with warnings. One thread is predictable everywhere.
 ort.wasm.numThreads = 1;
 
+// Remote resolution must stay enabled for Transformers.js to read cached
+// files, but its fetch must never touch the network outside an explicit
+// download. Missing files reject instead of silently downloading.
+let allowNetwork = false;
+env.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+  if (!allowNetwork) return Promise.reject(new Error("MODEL_NOT_CACHED"));
+  return fetch(input, init);
+}) as typeof fetch;
+
 /* ---------- storage (proxied through the service worker) ---------- */
 
 type StoreReply = { ok?: boolean; value?: Record<string, unknown>; error?: { message?: string } };
@@ -476,9 +485,12 @@ function disposeTransformers() {
   tfPipelineDevice = null;
 }
 
-async function ensurePipeline(): Promise<{
-  run(text: string, options: Record<string, unknown>): Promise<{ translation_text?: string }[]>;
-}> {
+type TranslateFn = (
+  text: string,
+  options: Record<string, unknown>,
+) => Promise<{ translation_text?: string }[]>;
+
+async function ensurePipeline(): Promise<TranslateFn> {
   if (tfPipeline) return tfPipeline as never;
   const device = (await hasWebgpu()) ? "webgpu" : "wasm";
   const attempt = (kind: "webgpu" | "wasm") =>
@@ -508,6 +520,7 @@ async function downloadModel(report: Progress): Promise<void> {
   }
   bergamot.terminate();
   env.allowRemoteModels = true;
+  allowNetwork = true;
   const files = new Map<string, { loaded: number; total: number }>();
   let device: "webgpu" | "wasm" = (await hasWebgpu()) ? "webgpu" : "wasm";
   const progress_callback = (event: {
@@ -545,6 +558,7 @@ async function downloadModel(report: Progress): Promise<void> {
     }
     instance.dispose?.();
   } finally {
+    allowNetwork = false;
     env.allowRemoteModels = false;
   }
 
@@ -559,15 +573,19 @@ async function translateTransformers(pair: Pair, text: string): Promise<string> 
   const from = floresCode(pair.from);
   const to = floresCode(pair.to);
   if (!from || !to) throw new Error(`NLLB has no code for ${pair.from} → ${pair.to}.`);
-  env.allowRemoteModels = false;
+  // Cached files only: the fetch guard rejects anything the cache cannot serve.
+  env.allowRemoteModels = true;
+  allowNetwork = false;
   bergamot.terminate();
   try {
     const instance = await ensurePipeline();
-    const output = await instance.run(text, { src_lang: from, tgt_lang: to, max_new_tokens: 512 });
+    const output = await instance(text, { src_lang: from, tgt_lang: to, max_new_tokens: 512 });
     return output[0]?.translation_text ?? "";
   } catch (error) {
     if (!(await tfModelCached())) throw new PackNotDownloadedError("transformers");
     throw error;
+  } finally {
+    env.allowRemoteModels = false;
   }
 }
 

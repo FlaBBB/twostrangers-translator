@@ -74,12 +74,25 @@ The Bergamot worker also requires `texts: [{ text }]`, not bare strings; a bare 
 
 ### Transformers.js
 
-`@huggingface/transformers` 4.3.2 bundles to 2.1 MB and loads inside the offscreen document; the WebGPU probe answers there. The full 600 MB NLLB download was **not** run in this environment (time/disk); the download/cache/gate logic is covered with the deterministic fake engine, and the dtype choice follows the repo's file list: `q8` for WASM, `q4f16` for WebGPU. Treat the first real NLLB download as the remaining unmeasured path.
+The real NLLB path was exercised in the same Chromium with the unpacked extension:
+
+| Step | Observed |
+|---|---|
+| Download `Xenova/nllb-200-distilled-600M` (`q8`, CPU path) | 912 MB cached in `transformers-cache`; progress 3 → 99%; `Ready — model cached · 912 MB` |
+| Pipeline creation from cache with remote resolution enabled | succeeded; the fetch guard rejected no file because everything was cached |
+| `ts:engine:translate` ja→en for `こんにちは` | `Hey, how are you?` on the first try after cache load |
+
+Two fixes came out of this run:
+
+- `env.allowLocalModels` and `env.allowRemoteModels` both false makes the library refuse to build a pipeline even when files are cached. Remote resolution stays enabled, but `env.fetch` is wrapped so that it rejects with `MODEL_NOT_CACHED` outside an explicit download. Translation therefore cannot silently fetch weights.
+- The translation pipeline is a callable, not an object with `.run()`. The offscreen client now calls it directly.
+
+`q4f16` on WebGPU remains unmeasured (no WebGPU adapter in headless Chromium); the file exists in the model repo and is selected when `navigator.gpu.requestAdapter()` resolves.
 
 ## Not covered
 
 - Chrome Web Store submission or policy review.
 - Mobile browsers (no extensions).
 - Firefox/Safari.
-- Real NLLB model quality or speed on a GPU machine.
+- NLLB quality or speed on a real GPU (WebGPU path).
 - Non-`ja-en` Bergamot packs beyond the registry metadata.
