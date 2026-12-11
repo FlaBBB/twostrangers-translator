@@ -1,5 +1,9 @@
 # Test report
 
+> [Back to README](README.md) · [Architecture](docs/ARCHITECTURE.md) · [Development](docs/DEVELOPMENT.md)
+
+Latest local verification run for the built extension.
+
 Date: 2026-12-11. Build: `dist/` from `bun run build`.
 
 ## Environment

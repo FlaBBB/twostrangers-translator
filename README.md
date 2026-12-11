@@ -1,187 +1,211 @@
-# Caption Translator for TwoStrangers
+<p align="center">
+  <img src="design/icon-512.png" alt="Caption Translator icon" width="88" />
+</p>
 
-Translated captions under each incoming message on [twostrangers.pages.dev](https://twostrangers.pages.dev). The original text is never changed, and chat messages never leave the browser.
+<h1 align="center">Caption Translator for TwoStrangers</h1>
 
-Translation runs fully on-device through one of two local engines:
+<p align="center">
+  <strong>Translated captions for cross-language chats — under the message, never instead of it.</strong><br />
+  TwoStrangers chats stay exactly as written. Translation runs locally in your browser.
+</p>
 
-- **Transformers.js** (default, recommended) — NLLB-200 distilled 600M. Better quality; runs on CPU, faster with WebGPU. A warmed pipeline after download and on every chat page makes the first translation immediate. A **1.3B higher-quality model** is an opt-in upgrade in settings for machines with more memory or a real GPU; 600M stays the default.
-- **Bergamot** (fallback) — small MarianNMT language packs for very low-end machines where NLLB is too heavy.
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2ea44f?style=flat-square" alt="MIT license" /></a>
+  <a href="https://developer.chrome.com/docs/extensions/develop/migrate/what-is-mv3"><img src="https://img.shields.io/badge/manifest-v3-1f6feb?style=flat-square" alt="Manifest V3" /></a>
+  <a href="https://developer.chrome.com/docs/extensions/reference/api/offscreen"><img src="https://img.shields.io/badge/chrome-111%2B-4285F4?style=flat-square" alt="Chrome 111+" /></a>
+  <a href="#privacy"><img src="https://img.shields.io/badge/privacy-on--device-0f6b5f?style=flat-square" alt="On-device privacy" /></a>
+  <a href="TEST-REPORT.md"><img src="https://img.shields.io/badge/tests-104%20unit%20%C2%B7%20102%20e2e%20%C2%B7%208%20live-success?style=flat-square" alt="Test status" /></a>
+</p>
 
-![Chat with translated captions](docs/chat.png)
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#usage">Usage</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="docs/ARCHITECTURE.md">Architecture</a> ·
+  <a href="#development">Development</a> ·
+  <a href="SECURITY.md">Security</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a>
+</p>
 
-## What it does
+<p align="center">
+  <a href="docs/chat.png"><img src="docs/chat.png" alt="TwoStrangers chat with Japanese translated into English captions" width="620" /></a>
+</p>
 
-- Works with both chat layouts the site ships: the legacy `/chat` shell and the newer full-page `.chat-page` chat.
-- Adds a small caption under each incoming message, in the language you read.
-- Leaves the stranger's text exactly as written — no replacement, no rewriting.
-- Lets you choose the start state for new chats: On everywhere, only for certain countries, or all except them. Picking a language adds every country where it is main, as removable tags. Those rules also decide which language packs the one-click download fetches.
-- Starts each chat On or Off from your country rules; the draggable toolbar then toggles only On ↔ Off. A blacklisted country starts Off and can be turned On for that chat; a foreign country such as Japan starts On when your language is English.
-- Opens a draggable translation bar: your language → the stranger's, both changeable, with copy and insert-into-chat.
-- Adds `+` to a message that was skipped, to translate just that one; `!` when the language is outside the 39 supported tags.
-- Clicking the extension icon opens settings; there is no popup duplicating the in-chat controls.
+<p align="center">
+  <sub>The stranger's message stays untouched. A separate caption appears underneath in your language.</sub>
+</p>
 
-## Mandatory pre-download
+---
 
-Nothing downloads during a chat. The first run is:
+## Why this exists
 
-1. Open settings.
-2. Pick an engine.
-3. Choose a model: **600M** (default) or **1.3B** (higher quality, ~1.7 GB, best with WebGPU). For Bergamot, choose which messages to translate — everything, only some countries, or all except some — then download both directions for every language those rules allow in one click.
-4. Press the explicit download button for the model or packs. Directions Bergamot has no release for are shown as unavailable and skipped.
+TwoStrangers pairs you with people from everywhere. Translation should help you follow the conversation without rewriting the other person's words, inventing a different voice, or sending the chat to a server.
 
-Until that download exists:
+This extension keeps the original message visible and adds a compact caption underneath. It works on the site's two chat layouts, follows the match country, and lets you choose when captions start.
 
-- the toolbar shows **Download model** (or **Download packs**) and opens settings;
-- captions say the model/pack is missing and offer a direct download;
-- the translation bar refuses to translate and shows the same shortcut.
+## Highlights
 
-Models are fetched only by an explicit button in settings, the toolbar, the bar, or a caption, never by translation code.
+- **Local translation.** NLLB-200 through Transformers.js by default; Bergamot language packs as a tiny fallback. No account, server, telemetry, or chat logs.
+- **The original stays original.** Captions are rendered separately in a shadow root with `dir="auto"`; the site's text is never replaced.
+- **Country-aware rules.** Start captions everywhere, only in selected countries, or everywhere except selected countries. Picking a language adds every country where it is the main language as removable tags.
+- **Two-state toolbar.** A new chat starts On or Off from the rules; the draggable toolbar then toggles only On ↔ Off. You can always force a caption on a skipped message with `+`.
+- **Translate on demand.** Open the draggable bar for manual translation, copy, and insert-into-chat. The bar follows the stranger's country or detected language, not a stale saved value.
+- **39 language tags.** 38 base languages plus Traditional Chinese; the country picker, FLORES-200 codes, and Bergamot pivot logic share one source of truth.
+- **No surprise downloads.** Models and packs are fetched only by an explicit button. Missing downloads are shown in the toolbar, caption, and translation bar with a direct path to fix them.
 
-## What it does not do
+## Install
 
-- No account, no server, no telemetry, no chat logs. Chat text is translated in-process.
-- No automatic model downloads during a conversation.
-- No voice, no romanization, no dictionary.
-- No Firefox, no Safari, no mobile (Chrome Android has no extensions).
+> [!NOTE]
+> This is a source build, not a Chrome Web Store listing. It targets desktop Chromium 111+ and is not available for Firefox, Safari, or mobile browsers.
 
-## Install (unpacked)
+### Requirements
+
+- [Bun](https://bun.sh) for the build and test scripts
+- Chromium or Chrome **111+** on desktop
+- Free disk space for the runtime plus the model you choose
+
+### From a checkout
 
 ```bash
 bun install
-bun run build          # writes dist/ (includes WASM runtimes and ort assets)
+bun run build
 ```
 
-1. Open `chrome://extensions` in Chromium/Chrome **111+** on desktop.
+`bun run build` writes `dist/`. The unpacked extension is around **90 MB** before any model download because it ships the Bergamot WASM worker and onnxruntime-web assets.
+
+### Load it
+
+1. Open `chrome://extensions`.
 2. Enable **Developer mode**.
-3. **Load unpacked** → select `dist/`.
-4. Open the extension options and download the NLLB 600M model (default), or choose the 1.3B model if the machine has more memory/a GPU. Switch to Bergamot and download packs if NLLB is too heavy.
-5. Open [twostrangers.pages.dev/chat](https://twostrangers.pages.dev/chat).
+3. Choose **Load unpacked** and select `dist/`.
+4. Open the extension settings.
+5. Download the **NLLB-200 600M** model (default), or choose the **1.3B** model, or switch to Bergamot and download language packs.
+6. Open [twostrangers.pages.dev/chat](https://twostrangers.pages.dev/chat).
 
-`dist/` ships ~5 MB of Bergamot WASM and ~85 MB of onnxruntime-web assets, so the unpacked folder is around 90 MB before any downloaded model.
+> [!IMPORTANT]
+> Translation is intentionally disabled until a model or the relevant language packs exist locally. Nothing downloads during a chat.
 
-Existing v4 settings migrate to Transformers.js once; pick Bergamot in the engine list to switch back. Existing v5 settings move to v6 with Transformers.js/Bergamot unchanged and **600M** selected; 1.3B is never selected automatically.
+### What gets downloaded
 
-The extension is not published to the Chrome Web Store.
+| Engine | Default download | Size | Notes |
+|---|---|---:|---|
+| Transformers.js | `Xenova/nllb-200-distilled-600M` | ~900 MB | Best default; runs on CPU, faster with WebGPU. |
+| Transformers.js | `nssim516/nllb-200-distilled-1.3B-ONNX` | ~1.7 GB | Optional higher quality; best with WebGPU and 8 GB+ free memory. Never selected automatically. |
+| Bergamot | Mozilla language packs | ~15–40 MB per direction | Smallest memory footprint for low-end machines. Both directions are downloaded; non-English pairs pivot through English. |
 
-## Use
+The selected model is warmed in the background on chat pages and after a download, so the first real caption does not pay full model setup. Bergamot loads packs from Cache Storage on demand.
+
+Existing v4/v5 settings migrate automatically. Bergamot remains available in the engine list, and the 1.3B model is never selected or downloaded without an explicit choice.
+
+## Usage
 
 | Surface | What it does |
 |---|---|
-| Toolbar (page, draggable) | Mounts on every page of the site. Shows `On` / `Off` for this chat; the start state comes from the country rules, then the button toggles only On ↔ Off. Opens the translation bar and settings. When packs are missing it reads **Download packs** and points at settings. Collapse it with the chevron; collapsed it shows the app icon, and both position and state are remembered. |
-| Translation bar | Your language → theirs, swap, translate, copy, insert into the composer. The target follows the stranger's country/language on open and when the match changes; a stale saved language cannot pin the wrong target. If the pair's pack is not downloaded it explains that and links to settings instead of starting a download. |
-| Options (icon click) | Engine choice (NLLB default, Bergamot fallback), model choice (600M default / 1.3B quality), readiness line, caption rules that scope the packs, one-click download of both directions for every allowed pack, with progress, Clear cache, Transformers.js model manager with WebGPU badge, target language, country picker, toolbar switch. |
-| Caption | `JP Hello there` — the badge shows why it translated (country, or `•` forced). Missing packs render a red notice plus **Open Settings**. |
+| **Toolbar** | Draggable, mounts on every page. Shows `On`/`Off` for the current chat. Opens the translation bar and settings. Collapses to the app icon and remembers its position. |
+| **Captions** | One caption under each incoming message. `+` translates a skipped message once; `!` marks a language outside the supported tags. Missing packs show an inline action. |
+| **Translation bar** | Your language → the stranger's language, both changeable. Swap, translate, copy, or insert into the composer. |
+| **Settings** | Language you read, caption start rule, country list, engine and model choice, downloads, cache clearing, and toolbar visibility. |
+
+<details>
+<summary><strong>Settings screenshot</strong></summary>
+<p align="center">
+  <a href="docs/options.png"><img src="docs/options.png" alt="Caption Translator settings with language, caption rules, engine, and downloads" width="520" /></a>
+</p>
+</details>
 
 ## How it works
 
 ```mermaid
 flowchart LR
-  msg[".msg.them .bubble"] --> obs[MutationObserver on #thread]
-  ws["site socket: matched / waiting / next / left"] --> sess[session + country]
-  sess --> gate{decide}
-  obs --> gate
-  gate --> det[script + ELD detector]
-  det --> eng[OffscreenEngine]
-  eng --> bg[service worker router]
-  bg --> off[offscreen document]
-  off --> ber[Bergamot WASM worker]
-  off --> nllb[Transformers.js NLLB]
-  ber --> cap[caption in shadow DOM]
-  nllb --> cap
-  opts[options downloads] --> bg
-  bg --> cache[Cache Storage packs/model]
-  cache --> off
+  chat[Chat page] --> content[Content script]
+  content --> gate[Country + language gate]
+  gate --> worker[Service worker]
+  worker --> offscreen[Offscreen document]
+  offscreen --> engines[Bergamot / NLLB]
+  engines --> caption[Caption under the original]
+  settings[Settings] --> worker
+  worker --> cache[(Cache Storage)]
+  cache --> offscreen
 ```
 
-- `src/adapter.ts` owns every selector for both the legacy `/chat` shell and the newer `.chat-page` UI. If the site renames a class, this is the only file to touch.
-- `src/gate.ts` is pure: country rules + override + same-language + support → a decision with a reason.
-- `src/injected.ts` runs in the page's main world at document start, mirrors only the site's matchmaking control frames (`matched`, `waiting`, `next`, `stop`, `peer-left`) to the content script, and buffers them until it is listening. `src/signal.ts` parses them; `matched` carries the country and makes the toolbar ready even if the DOM thread mounts late or changes its id.
-- `src/detector.ts` combines deterministic script detection with `eld/small`, restricted to the 39 supported languages.
-- `src/engine.ts` is the client side: `OffscreenEngine` proxies over `chrome.runtime`, `FakeEngine` powers the E2E suite, and the pre-download gate lives here.
-- `src/offscreen.ts` hosts both engines: Mozilla's registry, gzip decompression, SHA-256 verification, Cache Storage packs, Bergamot's WASM worker, and the NLLB pipeline. It never sees chat text outside the process.
-- `src/readiness.ts` is the shared definition of "is this engine ready for this target", used by settings and the toolbar.
-- `src/caption.ts` renders into an open shadow root with `dir="auto"`, `user-select: none`, and `overflow-anchor: none`.
-- `src/toolbar.ts`, `src/bar.ts` and `src/drag.ts` are the on-page tools; both float, both remember where you put them.
+The content script observes the chat, detects the language locally, and decides whether a caption belongs there. Translation itself runs in an MV3 offscreen document so the chat page never loads a WASM/ONNX runtime. The service worker routes messages and keeps the offscreen document alive behind a singleton lock.
 
-### Bergamot
+Everything after the matchmaking signal stays inside the extension. The main-world hook sees only the site's control frames (`matched`, `waiting`, `next`, `stop`, `peer-left`), never chat messages.
 
-Mozilla's [translation model registry](https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/db/models.json) is the source of truth. Each direction picks the release entry preferring `base-memory` → `base` → `tiny`. Files (model, shortlist, vocab) are downloaded as `.gz`, decompressed with `DecompressionStream`, hash-checked, and stored decompressed in Cache Storage (`ts-bergamot-v1`). The WASM worker is shipped in `dist/bergamot/` and loaded from the extension URL. The download set is both directions for every language the caption rules allow; directions without a release are listed as one-way or unavailable, and skipped so they never block the rest of the batch.
+Deep dive: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** — engine internals, storage, caching, and privacy boundaries.
 
-Pairs without English pivot through it (`ja → en → id`) and therefore need two packs. Traditional Chinese maps to Bergamot's `zh_hant`.
+## Languages
 
-### Transformers.js
+There are **39 supported tags**: 38 base languages plus `zh-Hant`. The country picker expands a language into the countries where it is a main language; the same map drives the reply-target default and Bergamot downloads.
 
-Two models, one active pipeline:
+NLLB covers all 39 through FLORES-200 codes. Bergamot publishes releases for most directions; a direction without a release is shown as **one-way** or **unavailable** and skipped so it cannot block the rest of the batch.
 
-- `Xenova/nllb-200-distilled-600M` — default, ~912 MB q8 in the browser cache. Uses `q4f16` when WebGPU is available and `q8` on CPU/WASM.
-- `nssim516/nllb-200-distilled-1.3B-ONNX` — opt-in, ~1.7 GB q8. Better average quality on FLORES-200; best with WebGPU and 8 GB+ free memory. It is never selected or downloaded automatically.
-
-Both use the same Transformers.js translation pipeline. The selected model is kept loaded and primed with a short inference. Chat pages, a matched session, and opening the translation bar request a background warm-up, so the first real translation does not pay model setup. If the selected model is not cached, warm-up is a no-op. The disk cache can hold both models, but only one pipeline is resident; switching models or engines disposes the old one. The probe also creates a device; if ORT still rejects the adapter, the engine switches to WASM and the adapter rejection is not surfaced as an extension error. `onnxruntime-web` files are shipped in `dist/ort/` and wired through `env.backends.onnx.wasm.wasmPaths`. The model lives in the browser's `transformers-cache`; translation verifies the selected model's files before starting.
-
-### Offscreen constraints
-
-Offscreen documents in Chromium expose only a partial `chrome.runtime` (no `chrome.storage`, no `getManifest`). Pack metadata and download state therefore live in `chrome.storage.local` through the service worker, which proxies `ts:store:get` / `ts:store:set`. The worker also pings the offscreen document until its module has registered a listener before forwarding any engine request.
-
-## Supported languages
-
-39 tags: 38 base languages plus `zh-Hant`. Bergamot publishes a release for every target language and most source directions; where a needed direction has no release (for example Croatian→English), the pack is shown as unavailable and skipped instead of blocking the batch. NLLB covers all 39 through FLORES-200 codes. See [`src/languages.ts`](src/languages.ts), the single source of truth for the country picker, the reply-target default, Bergamot pivot logic, and FLORES codes.
-
-## Tests
-
-```bash
-bun run test        # unit: gate, masking, languages, detector, readiness, dist integrity
-bun run test:e2e    # browser E2E on a replica chat page, real extension
-bun run test:live   # live site smoke test
-bun run test:all    # all three
-```
-
-Current status: **104 unit, 102 browser, 8 live — all passing.** Details in [TEST-REPORT.md](TEST-REPORT.md).
-
-The E2E suite loads the real extension into Chromium and drives a local replica of the site (`test/site/`). A page-local `ts:fake` flag swaps in a deterministic engine, including "downloadable / not downloaded" modes for the gate. Run the replica by hand:
-
-```bash
-bun run site   # builds the dev variant, serves http://127.0.0.1:4173
-```
-
-Chrome 151 stable ignores `--load-extension`; the suite uses Playwright's bundled Chromium and `TS_CHROME` can point at another binary.
-
-## Project layout
-
-```
-src/
-  adapter.ts     selectors + canary
-  caption.ts     shadow-DOM caption (+ Open Settings action)
-  content.ts     observer, session, readiness, wiring
-  detector.ts    script detection + eld/small
-  injected.ts    main-world WebSocket control-frame hook
-  signal.ts      matched/waiting/next/stop/peer-left parsing
-  engine.ts      OffscreenEngine client, FakeEngine, pre-download gate
-  offscreen.ts   Bergamot + Transformers.js runtimes, registry, Cache Storage
-  readiness.ts   downloaded-state parsing and target readiness
-  bar.ts         draggable translator (my language → theirs)
-  gate.ts        pure decision logic
-  languages.ts   the 39 tags, countries, Bergamot dirs, FLORES codes
-  mask.ts        protected spans (URLs, handles, code)
-  toolbar.ts     draggable 3-button control
-  drag.ts        shared pointer drag + position memory
-  options.*      engine cards, download manager, auto mode, country tags
-  pool.ts        bounded worker pool for parallel downloads
-  queue.ts       serial async queue
-  background.ts  offscreen singleton, storage proxy, message router
-  manifest.json  MV3 permissions, CSP, download hosts
-build.mjs        bundles iife pages + offscreen, copies WASM assets
-test/
-  unit/          bun tests
-  site/          local replica of the chat and landing pages
-  e2e/           browser suite, live smoke
-scripts/         screenshot generator
-```
+See [`src/languages.ts`](src/languages.ts) for the single source of truth.
 
 ## Privacy
 
-- `permissions: ["storage", "offscreen"]`.
-- Host access: the chat origin, `storage.googleapis.com` (Mozilla models), `huggingface.co` and `*.hf.co` (NLLB weights). Those three download hosts are used only by user-pressed download buttons.
-- `content.js` contains no `fetch`, `XMLHttpRequest`, WebSocket, dynamic import, or ML runtime; enforced by a test over the built bundle.
-- Download code exists only in `offscreen.js`. Chat text goes content → service worker → offscreen and back, all inside the extension.
-- The main-world hook sees only matchmaking control frames; chat text never travels over that socket and is not copied by the hook.
-- Country and language names come from `Intl.DisplayNames`.
+> [!IMPORTANT]
+> Chat text never leaves your browser. There is no backend, account, analytics endpoint, or telemetry.
+
+- Permissions are limited to `storage` and `offscreen`.
+- Host access is limited to the chat origin and the model hosts: `storage.googleapis.com`, `huggingface.co`, and `*.hf.co`.
+- Model hosts are contacted only from user-pressed download buttons.
+- `content.js` contains no `fetch`, `XMLHttpRequest`, WebSocket, dynamic import, or ML runtime; a build test enforces this.
+- Download code lives only in `offscreen.js`. Chat text travels content → service worker → offscreen and back, all within the extension.
+- The page hook copies only matchmaking control frames. Chat text is never sent over that socket.
+- Language and country names come from `Intl.DisplayNames`.
+
+Full policy: **[SECURITY.md](SECURITY.md)**.
+
+## Development
+
+```bash
+bun install
+bun run build        # dist/
+bun run test         # unit tests over the built extension
+bun run test:e2e     # browser E2E on a local site replica
+bun run test:live    # smoke test against the live site
+bun run test:all     # all of the above
+```
+
+Current status: **104 unit, 102 browser, 8 live — all passing.** See [TEST-REPORT.md](TEST-REPORT.md).
+
+Useful scripts:
+
+| Command | Purpose |
+|---|---|
+| `bun run site` | Build in dev mode and serve the local replica at `127.0.0.1:4173`. |
+| `bun run shot` | Regenerate the screenshots in `docs/`. |
+| `bun run zip` | Package `dist/` as a zip. |
+| `bun run build` | Bundle pages, workers, and WASM/ORT assets into `dist/`. |
+
+The E2E suite loads the real extension into Playwright Chromium and uses a page-local `ts:fake` engine for deterministic translations and download states. Chrome 151 stable ignores `--load-extension`; `TS_CHROME` can point the suite at another Chromium binary.
+
+Setup details, debugging notes, and the full source map live in **[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)**.
+
+## Project status
+
+Early project (`0.1.0`), built against the live TwoStrangers UI. The site is not owned by this project and its markup can change. All site selectors are isolated in [`src/adapter.ts`](src/adapter.ts); that is the only file to repair when a layout change breaks mounting.
+
+Not in scope: voice, romanization, a dictionary, Firefox/Safari, mobile browsers, or a hosted translation service.
+
+## Contributing
+
+Issues and pull requests are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) before changing the site adapter or the download gate, and keep chat data out of logs, fixtures, and screenshots.
+
+For security-sensitive reports, use [SECURITY.md](SECURITY.md) instead of opening a public issue.
+
+## Credits
+
+- [TwoStrangers](https://twostrangers.pages.dev/) for the chat experience. This extension is independent and not affiliated with the site.
+- Mozilla's [Bergamot](https://browser.mt/) / [translations model registry](https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/db/models.json) and [`@mkljczk/bergamot-translator`](https://www.npmjs.com/package/@mkljczk/bergamot-translator).
+- Hugging Face [Transformers.js](https://huggingface.co/docs/transformers.js) and the NLLB-200 ONNX models.
+- [`eld`](https://www.npmjs.com/package/eld) for lightweight language detection.
+
+## License
+
+[MIT](LICENSE) © 2026
+
+<p align="center">
+  <sub>Not affiliated with TwoStrangers. Use at your own discretion.</sub>
+</p>
