@@ -122,12 +122,28 @@ export class RealEngine implements Engine {
 
     const { promise: deadline, reject } = Promise.withResolvers<never>();
     const timer = setTimeout(() => reject(new Error("Translator.create timed out")), 90_000);
-    const created = api.create({
-      ...chromePair(pair),
-      monitor(m) {
-        m.addEventListener("downloadprogress", (e) => onProgress?.(e.loaded));
-      },
-    });
+
+    const created = (async () => {
+      const apiPair = chromePair(pair);
+      // A cold pack needs availability() first; create() alone throws
+      // NotSupportedError. Verified against Chrome 151 on the live origin.
+      await api.availability(apiPair);
+      const make = () =>
+        api.create({
+          ...apiPair,
+          monitor(m) {
+            m.addEventListener("downloadprogress", (e) => onProgress?.(e.loaded));
+          },
+        });
+      try {
+        return await make();
+      } catch (error) {
+        if ((error as Error)?.name !== "NotSupportedError") throw error;
+        await api.availability(apiPair);
+        return await make();
+      }
+    })();
+
     const guarded = Promise.race([created, deadline])
       .finally(() => clearTimeout(timer))
       .catch((error) => {

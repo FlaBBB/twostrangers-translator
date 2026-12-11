@@ -133,7 +133,11 @@ async function translateInto(
     if (caption.host.isConnected) caption.setText(restored.text, "done");
   } catch {
     if (caption.host.isConnected) {
-      caption.setText("translation failed", "error", "Try again once the language pack has downloaded");
+      caption.setText(
+        "translation failed",
+        "error",
+        "Open the translator bar and press Translate once to download this pack",
+      );
     }
   }
 }

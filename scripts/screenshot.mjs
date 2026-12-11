@@ -54,6 +54,8 @@ const extensionId = new URL(sw.url()).host;
 const options = await context.newPage();
 await options.setViewportSize({ width: 900, height: 1500 });
 await options.goto(`chrome-extension://${extensionId}/options.html`);
+await options.evaluate(() => localStorage.setItem("ts:fake", JSON.stringify({ downloadable: true })));
+await options.reload();
 await options.locator('input[name=mode][value="only"]').check();
 await options.locator("#ruleInput").waitFor();
 await options.locator("#ruleInput").click();

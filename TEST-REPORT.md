@@ -18,7 +18,7 @@ Chrome 151 stable ignores `--load-extension`, so extension-loading tests use Pla
 
 | Suite | Command | Result |
 |---|---|---|
-| Unit | `bun run test` | **50 passed** |
+| Unit | `bun run test` | **52 passed** |
 | Browser E2E | `bun run test:e2e` | **55 passed** |
 | Live smoke | `bun run test:live` | **8 passed** |
 
@@ -59,6 +59,20 @@ Chrome 151 stable ignores `--load-extension`, so extension-loading tests use Pla
 5. `#thread` exists.
 6. The extension injects the toolbar on the live page.
 7. No page errors.
+
+## Findings from the live translator API
+
+Probed directly in Chrome 151 on the live origin with a real click:
+
+| Attempt | Result |
+|---|---|
+| `Translator.create()` first, no probe | `NotSupportedError: Unable to create translator for the given source and target language.` |
+| `availability()` then `create()` | `downloadable` → `progress 0` → `progress 1` → created → translated |
+
+Two consequences are in the code:
+
+- The engine always calls `availability()` before `create()` and retries once on `NotSupportedError`. Unit tests pin the call order (`availability, create` and the retry sequence).
+- Packs are fetched by Chrome itself (component updater), so **they never appear in the page's Network panel**. The settings copy says so; a 15 s watchdog replaces silence with an explanation, and `create()` has a 90 s deadline.
 
 ## Findings from the live site
 

@@ -433,7 +433,14 @@ async function init() {
     packDownload.disabled = true;
     packDownload.textContent = "Downloading…";
     packStatus.className = "sub";
-    packStatus.textContent = "Starting…";
+    packStatus.textContent = "Starting… Chrome fetches packs itself, so they don't appear in this page's Network panel.";
+    let settled = false;
+    const watchdog = setTimeout(() => {
+      if (!settled) {
+        packStatus.textContent =
+          "Still waiting for Chrome… the pack download runs in the browser, not in this page.";
+      }
+    }, 15_000);
     try {
       await engine.prepare(pair, (progress) => {
         packStatus.textContent = `Downloading… ${Math.round(progress * 100)}%`;
@@ -443,6 +450,8 @@ async function init() {
     } catch {
       packStatus.textContent = "Download failed. Check your connection and try again.";
     } finally {
+      settled = true;
+      clearTimeout(watchdog);
       packDownload.disabled = false;
       packDownload.textContent = "Download pack";
     }
