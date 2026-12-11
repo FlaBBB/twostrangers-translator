@@ -98,6 +98,7 @@ p { margin: 0; }
 .block-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 10px; }
 
 .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.row.end { align-items: flex-end; }
 .between { justify-content: space-between; }
 .gap { gap: 10px; }
 
