@@ -18,9 +18,9 @@ Chrome 151 stable ignores `--load-extension`, so extension-loading tests use Pla
 
 | Suite | Command | Result |
 |---|---|---|
-| Unit | `bun run test` | **49 passed** |
-| Browser E2E | `bun run test:e2e` | **53 passed** |
-| Live smoke | `bun run test:live` | **7 passed** |
+| Unit | `bun run test` | **50 passed** |
+| Browser E2E | `bun run test:e2e` | **54 passed** |
+| Live smoke | `bun run test:live` | **8 passed** |
 
 ### Unit coverage
 
@@ -88,6 +88,7 @@ Chrome 151 stable ignores `--load-extension`, so extension-loading tests use Pla
 | Stuck on Translating… | A downloadable language pack made `translate()` wait forever with no progress and no timeout | Availability check, `prepare()` with download progress, 60 s translate timeout, 180 s download timeout |
 | Blocked queue | A hung `Translator.create()` blocked every later translation | `create()` is raced with a 90 s deadline and the cache entry is dropped on failure |
 | Dead close button | The drag handle captured the pointer, so clicks on × never reached it | Drag ignores controls inside the handle, except the handle itself |
+| False "isn't available" | `Translator.availability` was called with `{from,to}` instead of `{sourceLanguage,targetLanguage}`; every probe threw and was reported as unavailable | One `chromePair()` mapper for availability and create, unit-tested; live probe confirms en→ja and ja→en are downloadable |
 | Rebuild broke the loaded extension | `dist/` was deleted and recreated on every build, so Chrome marked the unpacked extension broken until a manual reload | Build writes in place and removes only generated files |
 | Silent injection failure | No way to tell whether the content script ran | Content writes a heartbeat; settings shows "Toolbar active on … · just now" |
 

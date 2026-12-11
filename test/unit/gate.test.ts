@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { autoAllows, configHits, decide, type AutoConfig } from "../../src/gate";
+import { chromePair } from "../../src/engine";
 import { countriesForLanguage } from "../../src/languages";
 
 const always: AutoConfig = { mode: "always", countries: [] };
@@ -28,6 +29,15 @@ describe("language → country expansion", () => {
 
   test("unknown languages expand to nothing", () => {
     expect(countriesForLanguage("ne")).toEqual([]);
+  });
+});
+
+describe("engine mapping", () => {
+  test("our pair maps to Chrome's field names", () => {
+    expect(chromePair({ from: "en", to: "ja" })).toEqual({
+      sourceLanguage: "en",
+      targetLanguage: "ja",
+    });
   });
 });
 

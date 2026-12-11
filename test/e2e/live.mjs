@@ -23,21 +23,23 @@ async function probeApi() {
     await page.goto("https://twostrangers.pages.dev/", { waitUntil: "domcontentloaded", timeout: 30000 });
     const api = await page.evaluate(async () => {
       const has = "Translator" in self && "LanguageDetector" in self;
-      if (!has) return { has, availability: null };
-      try {
-        const availability = await Translator.availability({ sourceLanguage: "ja", targetLanguage: "en" });
-        return { has, availability };
-      } catch (error) {
-        return { has, availability: `error: ${String(error)}` };
+      if (!has) return { has, pairs: {} };
+      const pairs = {};
+      for (const [source, target] of [["ja", "en"], ["en", "ja"]]) {
+        try {
+          pairs[`${source}->${target}`] = await Translator.availability({
+            sourceLanguage: source,
+            targetLanguage: target,
+          });
+        } catch (error) {
+          pairs[`${source}->${target}`] = `error: ${String(error)}`;
+        }
       }
+      return { has, pairs };
     });
     check("built-in AI exposed on the live origin", api.has === true, JSON.stringify(api));
-    if (api.has) {
-      check(
-        "ja→en pack is available or downloadable",
-        api.availability === "available" || api.availability === "downloadable",
-        String(api.availability),
-      );
+    for (const [pair, state] of Object.entries(api.pairs)) {
+      check(`${pair} is available or downloadable`, state === "available" || state === "downloadable", String(state));
     }
   } finally {
     await context.close();

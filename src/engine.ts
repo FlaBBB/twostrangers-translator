@@ -16,8 +16,9 @@ type TranslatorInstance = {
   translate(t: string): Promise<string>;
   destroy?(): void;
 };
+type ApiPair = { sourceLanguage: string; targetLanguage: string };
 type TranslatorCtor = {
-  availability(o: Pair): Promise<Availability>;
+  availability(o: ApiPair): Promise<Availability>;
   create(o: {
     sourceLanguage: string;
     targetLanguage: string;
@@ -33,6 +34,11 @@ type AiGlobals = { Translator?: TranslatorCtor; LanguageDetector?: DetectorCtor 
 
 // Chrome installs these on every Window world; the cast is the boundary.
 const ai = globalThis as unknown as AiGlobals;
+
+/** Chrome's API takes sourceLanguage/targetLanguage; our Pair is from/to. */
+export function chromePair(pair: Pair): ApiPair {
+  return { sourceLanguage: pair.from, targetLanguage: pair.to };
+}
 
 const SCRIPT_LANG: [RegExp, string][] = [
   [/[\u3040-\u30ff]/, "ja"],
@@ -92,7 +98,7 @@ export class RealEngine implements Engine {
   async availability(pair: Pair): Promise<Availability> {
     if (!ai.Translator) return "unavailable";
     try {
-      return await ai.Translator.availability(pair);
+      return await ai.Translator.availability(chromePair(pair));
     } catch {
       return "unavailable";
     }
@@ -117,8 +123,7 @@ export class RealEngine implements Engine {
     const { promise: deadline, reject } = Promise.withResolvers<never>();
     const timer = setTimeout(() => reject(new Error("Translator.create timed out")), 90_000);
     const created = api.create({
-      sourceLanguage: pair.from,
-      targetLanguage: pair.to,
+      ...chromePair(pair),
       monitor(m) {
         m.addEventListener("downloadprogress", (e) => onProgress?.(e.loaded));
       },

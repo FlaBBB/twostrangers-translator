@@ -79,7 +79,7 @@ bun run test:live   # live site smoke test
 bun run test:all    # all three
 ```
 
-Current status: **49 unit, 53 browser, 7 live — all passing.** Details in [TEST-REPORT.md](TEST-REPORT.md).
+Current status: **50 unit, 54 browser, 8 live — all passing.** Details in [TEST-REPORT.md](TEST-REPORT.md).
 
 The E2E suite loads the real extension into Chromium and drives a local replica of the site (`test/site/`), with a deterministic engine enabled by a page-local flag. Run the replica by hand:
 
