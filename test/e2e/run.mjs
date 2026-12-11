@@ -446,6 +446,19 @@ try {
   const fromValue = await page.locator('.ts-bar select[aria-label="Translate from"]').inputValue();
   const toValue = await page.locator('.ts-bar select[aria-label="Translate to"]').inputValue();
   check("bar defaults to my language → theirs", fromValue === "en" && toValue === "ja", `${fromValue}→${toValue}`);
+  check(
+    "swap control is icon-only and labelled",
+    ((await page.locator(".ts-bar .swap").textContent()) ?? "").trim() === "" &&
+      (await page.locator(".ts-bar .swap").getAttribute("aria-label")) === "Swap languages" &&
+      (await page.locator(".ts-bar .swap svg").count()) === 1,
+  );
+  await page.locator(".ts-bar .swap").click();
+  check(
+    "swap exchanges the language pair",
+    (await page.locator('.ts-bar select[aria-label="Translate from"]').inputValue()) === "ja" &&
+      (await page.locator('.ts-bar select[aria-label="Translate to"]').inputValue()) === "en",
+  );
+  await page.locator(".ts-bar .swap").click();
   await page.locator(".ts-bar textarea").fill("Hello");
   await page.locator(".ts-bar textarea").press("Enter");
   await page.waitForFunction(() => document.querySelector(".ts-bar").shadowRoot.querySelector(".result").textContent === "[ja] Hello");

@@ -73,12 +73,17 @@ select, textarea {
 }
 select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent; }
 .swap {
-  all: unset; display: grid; place-items: center; height: 36px; padding: 0 10px;
+  all: unset; flex: none; display: grid; place-items: center; width: 36px; height: 36px;
   border: 1px solid var(--line); border-radius: 9px; cursor: pointer; color: var(--muted);
-  background: var(--surface); font-size: 12px; font-weight: 600;
+  background: var(--surface);
 }
 .swap:hover { color: var(--ink); background: rgba(34, 27, 19, 0.05); }
 .swap:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.swap svg {
+  width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+:host([dir="rtl"]) .swap svg { transform: scaleX(-1); }
 textarea { margin-top: 10px; min-height: 68px; resize: vertical; }
 .hint { margin: 6px 0 0; color: var(--muted); font-size: 11px; line-height: 1.4; }
 .actions { display: flex; gap: 8px; margin-top: 8px; }
@@ -126,6 +131,8 @@ textarea { margin-top: 10px; min-height: 68px; resize: vertical; }
 }
 `;
 
+const ICON_SWAP =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h14M15 5l3 3-3 3M20 16H6M9 13l-3 3 3 3"/></svg>';
 const ICON_CLOSE =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 
@@ -167,6 +174,7 @@ export function createBar(options: BarOptions, initialLanguage: UiLanguage = "en
   const swap = document.createElement("button");
   swap.className = "swap";
   swap.type = "button";
+  swap.innerHTML = ICON_SWAP;
   fromField.append(fromLabel, fromSelect);
   toField.append(toLabel, toSelect);
   langRow.append(fromField, swap, toField);
@@ -252,7 +260,6 @@ export function createBar(options: BarOptions, initialLanguage: UiLanguage = "en
     fromSelect.setAttribute("aria-label", tr(language, "Translate from"));
     toLabel.textContent = tr(language, "To");
     toSelect.setAttribute("aria-label", tr(language, "Translate to"));
-    swap.textContent = tr(language, "Swap");
     swap.setAttribute("aria-label", tr(language, "Swap languages"));
     swap.title = tr(language, "Swap languages");
     text.placeholder = tr(language, "Type or paste a message");

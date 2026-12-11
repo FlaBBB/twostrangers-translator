@@ -299,7 +299,6 @@ const messages: Record<string, string> = {
   "Download higher-quality model": "تنزيل النموذج الأعلى جودة",
   "Running on the processor": "يعمل على المعالج",
   "Running on the graphics card": "يعمل على بطاقة الرسوميات",
-  "Swap": "تبديل",
   "Insert": "إدراج",
   "Enter to translate · Shift+Enter for a new line": "اضغط Enter للترجمة · Shift+Enter لسطر جديد",
 };

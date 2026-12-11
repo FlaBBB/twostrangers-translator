@@ -299,7 +299,6 @@ const messages: Record<string, string> = {
   "Download higher-quality model": "고품질 모델 다운로드",
   "Running on the processor": "프로세서에서 실행 중",
   "Running on the graphics card": "그래픽 카드에서 실행 중",
-  "Swap": "바꾸기",
   "Insert": "삽입",
   "Enter to translate · Shift+Enter for a new line": "Enter로 번역 · Shift+Enter로 줄바꿈",
 };

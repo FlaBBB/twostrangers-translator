@@ -301,7 +301,6 @@ const messages: Record<string, string> = {
   "Download higher-quality model": "高品質モデルをダウンロード",
   "Running on the processor": "プロセッサーで実行中",
   "Running on the graphics card": "グラフィックカードで実行中",
-  "Swap": "入れ替え",
   "Insert": "挿入",
   "Enter to translate · Shift+Enter for a new line": "Enter で翻訳 · Shift+Enter で改行",
 };

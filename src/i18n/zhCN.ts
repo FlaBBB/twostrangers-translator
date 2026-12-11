@@ -301,7 +301,6 @@ const messages: Record<string, string> = {
   "Download higher-quality model": "下载高质量模型",
   "Running on the processor": "正在使用处理器",
   "Running on the graphics card": "正在使用显卡",
-  "Swap": "互换",
   "Insert": "插入",
   "Enter to translate · Shift+Enter for a new line": "按 Enter 翻译 · Shift+Enter 换行",
 };
