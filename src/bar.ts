@@ -8,6 +8,7 @@ export type BarOptions = {
   engine: Engine;
   getDefaults(): BarDefaults;
   onInsert(text: string): void;
+  onVisibility?(open: boolean): void;
 };
 
 const STYLE = `
@@ -52,6 +53,7 @@ const STYLE = `
 
 .close {
   all: unset; display: grid; place-items: center; width: 26px; height: 26px;
+  margin-left: auto;
   border-radius: 7px; cursor: pointer; color: var(--muted);
 }
 .close:hover { background: rgba(34, 27, 19, 0.07); color: var(--ink); }
@@ -306,14 +308,17 @@ export function createBar(options: BarOptions) {
     open = true;
     host.style.display = "block";
     panel.classList.add("open");
+    options.onVisibility?.(true);
     applyDefaults(true);
     text.focus();
   }
 
   function hide() {
+    if (!open) return;
     open = false;
     panel.classList.remove("open");
     host.style.display = "none";
+    options.onVisibility?.(false);
   }
 
   close.addEventListener("click", hide);

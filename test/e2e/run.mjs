@@ -210,6 +210,10 @@ try {
 
   await page.locator(".ts-bar .close").click();
   check("bar closes with ×", !(await page.locator(".ts-bar .panel").isVisible()));
+  check(
+    "closing clears the toolbar highlight",
+    (await page.locator('[aria-label="Open translation bar"]').getAttribute("aria-pressed")) === "false",
+  );
   await page.locator('[aria-label="Open translation bar"]').click();
   await page.locator(".ts-bar .panel.open").waitFor();
   await page.locator(".ts-bar textarea").press("Escape");

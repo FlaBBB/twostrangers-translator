@@ -39,6 +39,9 @@ const bar = createBar({
     input.dispatchEvent(new Event("input", { bubbles: true }));
     input.focus();
   },
+  onVisibility() {
+    updateToolbar();
+  },
 });
 
 const toolbar = createToolbar({
