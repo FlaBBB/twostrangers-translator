@@ -1,204 +1,314 @@
 <p align="center">
-  <img src="design/icon-512.png" alt="Caption Translator icon" width="88" />
+  <img src="design/icon-512.png" alt="Caption Translator for TwoStrangers icon" width="88" />
 </p>
 
 <h1 align="center">Caption Translator for TwoStrangers</h1>
 
 <p align="center">
-  <strong>Translated captions for cross-language chats — under the message, never instead of it.</strong><br />
-  TwoStrangers chats stay exactly as written. Translation runs locally in your browser.
+  <strong>Understand anyone. Keep every message original.</strong><br />
+  Translated captions underneath incoming chats — made locally in your browser.
 </p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2ea44f?style=flat-square" alt="MIT license" /></a>
   <a href="https://developer.chrome.com/docs/extensions/develop/migrate/what-is-mv3"><img src="https://img.shields.io/badge/manifest-v3-1f6feb?style=flat-square" alt="Manifest V3" /></a>
-  <a href="https://developer.chrome.com/docs/extensions/reference/api/offscreen"><img src="https://img.shields.io/badge/chrome-111%2B-4285F4?style=flat-square" alt="Chrome 111+" /></a>
-  <a href="#privacy"><img src="https://img.shields.io/badge/privacy-on--device-0f6b5f?style=flat-square" alt="On-device privacy" /></a>
-  <a href="TEST-REPORT.md"><img src="https://img.shields.io/badge/tests-104%20unit%20%C2%B7%20102%20e2e%20%C2%B7%208%20live-success?style=flat-square" alt="Test status" /></a>
+  <img src="https://img.shields.io/badge/chrome-111%2B-4285F4?style=flat-square" alt="Chrome 111+" />
+  <img src="https://img.shields.io/badge/privacy-on--device-0f6b5f?style=flat-square" alt="On-device translation" />
+  <img src="https://img.shields.io/badge/status-pre--release%200.1.0-d97706?style=flat-square" alt="Pre-release 0.1.0" />
 </p>
 
 <p align="center">
+  <a href="#what-is-this">What is it?</a> ·
   <a href="#install">Install</a> ·
-  <a href="#usage">Usage</a> ·
-  <a href="#how-it-works">How it works</a> ·
-  <a href="docs/ARCHITECTURE.md">Architecture</a> ·
-  <a href="#development">Development</a> ·
-  <a href="SECURITY.md">Security</a> ·
-  <a href="CONTRIBUTING.md">Contributing</a>
+  <a href="#first-time-setup">First setup</a> ·
+  <a href="#how-to-use">How to use</a> ·
+  <a href="#faq">FAQ</a> ·
+  <a href="#privacy">Privacy</a> ·
+  <a href="#documentation">Documentation</a>
 </p>
+
+> [!NOTE]
+> This is an **unofficial community extension**. It is not made by, endorsed by, or affiliated with TwoStrangers. It only adds captions to the website in your own browser.
+
+## What is this?
+
+TwoStrangers connects you with people from all over the world. This extension adds a small translated caption underneath each incoming message, so you can follow the conversation in the language you read.
+
+The stranger's message stays exactly as it was written. The translation appears underneath it. Nothing is replaced, rewritten, or presented as the other person's words.
+
+Translation happens locally in your browser. You do not create an account, and your chat text is not sent to a translation server.
+
+## Features
+
+- **Translated captions** under incoming messages.
+- **The original stays untouched** — no edits to the stranger's message.
+- **On-device translation** using either NLLB-200 or Bergamot.
+- **Country-aware start rules** — captions can start On everywhere, only in selected countries, or everywhere except selected countries.
+- **A draggable toolbar** with an On/Off switch, manual translator, and settings.
+- **Manual translation bar** — choose both languages, translate, copy, or insert the result into the chat box.
+- **One-message translation** with `+` when a message was skipped.
+- **39 supported languages and writing variants**, including languages written in non-Latin scripts.
+- **Downloads you control** — nothing downloads during a chat; you press the download button.
+- **No account, no telemetry, no chat-data server.**
+
+## Screenshots
+
+### Chat with captions
 
 <p align="center">
-  <a href="docs/chat.png"><img src="docs/chat.png" alt="TwoStrangers chat with Japanese translated into English captions" width="620" /></a>
+  <img src="docs/chat.png" alt="TwoStrangers chat showing Japanese messages with English captions underneath and the floating toolbar" width="620" />
 </p>
 
+The original Japanese messages remain visible. English captions appear inside each incoming bubble, and the floating toolbar sits at the bottom right. The toolbar is draggable and can be collapsed.
+
+### Settings
+
+<details>
+<summary><strong>Open the settings screenshot</strong></summary>
 <p align="center">
-  <sub>The stranger's message stays untouched. A separate caption appears underneath in your language.</sub>
+  <img src="docs/options.png" alt="Caption Translator settings showing language, caption rules, country selection, engine choice, and model downloads" width="620" />
 </p>
+</details>
 
----
+The settings page is where you choose your language, define when captions start, and download the model or language packs. The screenshots use sample data from the local test page, not a real conversation.
 
-## Why this exists
+## Compatibility
 
-TwoStrangers pairs you with people from everywhere. Translation should help you follow the conversation without rewriting the other person's words, inventing a different voice, or sending the chat to a server.
+| Platform | Status |
+|---|---|
+| **Chrome / Chromium desktop 111+** | Supported and tested. |
+| **Microsoft Edge** | Not officially tested. It is Chromium-based and may work, but this project does not promise Edge support. |
+| **Firefox** | Not supported. It would need a separate implementation. |
+| **Safari** | Not supported. |
+| **Android / iOS browsers** | Not supported. Desktop browser extensions cannot be installed in the same way on mobile browsers. |
+| **Internet connection** | Required for TwoStrangers itself and for the initial model/pack download. Translation runs locally after the resources are downloaded. |
+| **Chrome Web Store** | Not listed. The extension is installed as an unpacked ZIP through Developer Mode. |
 
-This extension keeps the original message visible and adds a compact caption underneath. It works on the site's two chat layouts, follows the match country, and lets you choose when captions start.
-
-## Highlights
-
-- **Local translation.** NLLB-200 through Transformers.js by default; Bergamot language packs as a tiny fallback. No account, server, telemetry, or chat logs.
-- **The original stays original.** Captions are rendered separately in a shadow root with `dir="auto"`; the site's text is never replaced.
-- **Country-aware rules.** Start captions everywhere, only in selected countries, or everywhere except selected countries. Picking a language adds every country where it is the main language as removable tags.
-- **Two-state toolbar.** A new chat starts On or Off from the rules; the draggable toolbar then toggles only On ↔ Off. You can always force a caption on a skipped message with `+`.
-- **Translate on demand.** Open the draggable bar for manual translation, copy, and insert-into-chat. The bar follows the stranger's country or detected language, not a stale saved value.
-- **39 language tags.** 38 base languages plus Traditional Chinese; the country picker, FLORES-200 codes, and Bergamot pivot logic share one source of truth.
-- **No surprise downloads.** Models and packs are fetched only by an explicit button. Missing downloads are shown in the toolbar, caption, and translation bar with a direct path to fix them.
+Only desktop Chrome/Chromium is part of the supported test target. Do not install this on a browser where you are not comfortable enabling Developer Mode.
 
 ## Install
 
-> [!NOTE]
-> This is a source build, not a Chrome Web Store listing. It targets desktop Chromium 111+ and is not available for Firefox, Safari, or mobile browsers.
+> [!WARNING]
+> **The prebuilt release is not available yet.** The repository has a release workflow ready, but no `v0.1.0` release has been published. The Releases page will show no downloadable ZIP until the maintainer publishes it. Until then, use the developer build in the [source build](#build-from-source) details below.
 
-### Requirements
+### Install from the ZIP (recommended once published)
 
-- [Bun](https://bun.sh) for the build and test scripts
-- Chromium or Chrome **111+** on desktop
-- Free disk space for the runtime plus the model you choose
+You do **not** need Bun, Node.js, a terminal, or the source code for this method.
 
-### From a checkout
+1. Open the [GitHub Releases page](https://github.com/FlaBBB/twostrangers-translator/releases).
+2. Download the latest `twostrangers-translator-vX.Y.Z.zip` file.
+3. Extract the ZIP into a normal folder. Do not select the ZIP file itself; extract it first.
+4. Open `chrome://extensions` in Chrome.
+5. Turn on **Developer mode** in the top-right corner.
+6. Click **Load unpacked**.
+7. Select the extracted folder that contains `manifest.json` — usually the extracted folder itself, not its parent.
+8. Open [twostrangers.pages.dev/chat](https://twostrangers.pages.dev/chat). Refresh the page if it was already open.
+
+Developer Mode is required because the extension is not distributed through the Chrome Web Store. If Chrome says the folder is invalid, check that `manifest.json` is directly inside the folder you selected.
+
+### Build from source
+
+<details id="build-from-source">
+<summary><strong>For developers: build the unpacked extension</strong></summary>
+
+Requirements: [Bun](https://bun.sh) and desktop Chrome/Chromium 111+.
 
 ```bash
 bun install
 bun run build
 ```
 
-`bun run build` writes `dist/`. The unpacked extension is around **90 MB** before any model download because it ships the Bergamot WASM worker and onnxruntime-web assets.
+Then load the generated `dist/` folder with **Load unpacked**. This is the same folder contents used by the release ZIP.
 
-### Load it
+See [DEVELOPMENT.md](docs/DEVELOPMENT.md) for tests, the local replica, and release instructions.
 
-1. Open `chrome://extensions`.
-2. Enable **Developer mode**.
-3. Choose **Load unpacked** and select `dist/`.
-4. Open the extension settings.
-5. Download the **NLLB-200 600M** model (default), or choose the **1.3B** model, or switch to Bergamot and download language packs.
-6. Open [twostrangers.pages.dev/chat](https://twostrangers.pages.dev/chat).
-
-> [!IMPORTANT]
-> Translation is intentionally disabled until a model or the relevant language packs exist locally. Nothing downloads during a chat.
-
-### What gets downloaded
-
-| Engine | Default download | Size | Notes |
-|---|---|---:|---|
-| Transformers.js | `Xenova/nllb-200-distilled-600M` | ~900 MB | Best default; runs on CPU, faster with WebGPU. |
-| Transformers.js | `nssim516/nllb-200-distilled-1.3B-ONNX` | ~1.7 GB | Optional higher quality; best with WebGPU and 8 GB+ free memory. Never selected automatically. |
-| Bergamot | Mozilla language packs | ~15–40 MB per direction | Smallest memory footprint for low-end machines. Both directions are downloaded; non-English pairs pivot through English. |
-
-The selected model is warmed in the background on chat pages and after a download, so the first real caption does not pay full model setup. Bergamot loads packs from Cache Storage on demand.
-
-Existing v4/v5 settings migrate automatically. Bergamot remains available in the engine list, and the 1.3B model is never selected or downloaded without an explicit choice.
-
-## Usage
-
-| Surface | What it does |
-|---|---|
-| **Toolbar** | Draggable, mounts on every page. Shows `On`/`Off` for the current chat. Opens the translation bar and settings. Collapses to the app icon and remembers its position. |
-| **Captions** | One caption under each incoming message. `+` translates a skipped message once; `!` marks a language outside the supported tags. Missing packs show an inline action. |
-| **Translation bar** | Your language → the stranger's language, both changeable. Swap, translate, copy, or insert into the composer. |
-| **Settings** | Language you read, caption start rule, country list, engine and model choice, downloads, cache clearing, and toolbar visibility. |
-
-<details>
-<summary><strong>Settings screenshot</strong></summary>
-<p align="center">
-  <a href="docs/options.png"><img src="docs/options.png" alt="Caption Translator settings with language, caption rules, engine, and downloads" width="520" /></a>
-</p>
 </details>
 
-## How it works
+## First-time setup
 
-```mermaid
-flowchart LR
-  chat[Chat page] --> content[Content script]
-  content --> gate[Country + language gate]
-  gate --> worker[Service worker]
-  worker --> offscreen[Offscreen document]
-  offscreen --> engines[Bergamot / NLLB]
-  engines --> caption[Caption under the original]
-  settings[Settings] --> worker
-  worker --> cache[(Cache Storage)]
-  cache --> offscreen
-```
+1. Click the extension icon to open settings. After installation, the options page may open automatically.
+2. Under **Your language**, choose the language you want to read.
+3. Under **Caption start rule**, choose how captions should start in each new chat:
+   - **All messages** — captions start On everywhere.
+   - **Only these** — captions start On only in the countries you list.
+   - **All except these** — captions start On except in the countries you list.
+   You can add a language to include all countries where it is main, or add a single country. Each country appears as a removable tag.
+4. Under **Translation engine**, choose how translation runs.
+5. Press the download button for the model or language packs you need.
+6. Wait for the status to become ready. Use **Test translation** if it is available.
+7. Open TwoStrangers. The floating toolbar appears on the site; its On/Off state starts from your rules for the current chat.
 
-The content script observes the chat, detects the language locally, and decides whether a caption belongs there. Translation itself runs in an MV3 offscreen document so the chat page never loads a WASM/ONNX runtime. The service worker routes messages and keeps the offscreen document alive behind a singleton lock.
+Nothing downloads just because a chat starts. The toolbar, captions, and translation bar point you to the download action when something is missing.
 
-Everything after the matchmaking signal stays inside the extension. The main-world hook sees only the site's control frames (`matched`, `waiting`, `next`, `stop`, `peer-left`), never chat messages.
+### Which engine should I choose?
 
-Deep dive: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** — engine internals, storage, caching, and privacy boundaries.
+Both options are local translation engines. NLLB-200 is a single, larger translation model; Bergamot uses small language-specific packs.
 
-## Languages
+| Engine | Download | Best for | Notes |
+|---|---:|---|---|
+| **Transformers.js — 600M** (default) | ~900 MB | Most people; good quality. | NLLB-200. Runs on CPU; WebGPU can make it faster. |
+| **Transformers.js — 1.3B** (optional) | ~1.7 GB | Better quality if you have more memory. | Best with WebGPU and plenty of free memory. Never selected automatically. |
+| **Bergamot** | ~15–40 MB per direction | Low-end machines or limited storage. | Smaller and lighter. Not every direction has a pack; unavailable directions are marked and skipped. |
 
-There are **39 supported tags**: 38 base languages plus `zh-Hant`. The country picker expands a language into the countries where it is a main language; the same map drives the reply-target default and Bergamot downloads.
+Bergamot's download size can be lower than NLLB, but it may need two directions for pairs that pivot through English. Language availability varies by direction. NLLB covers all 39 supported languages and writing variants.
 
-NLLB covers all 39 through FLORES-200 codes. Bergamot publishes releases for most directions; a direction without a release is shown as **one-way** or **unavailable** and skipped so it cannot block the rest of the batch.
+WebGPU is an optional browser acceleration feature. Without it, the models run on the CPU and may be slower.
 
-See [`src/languages.ts`](src/languages.ts) for the single source of truth.
+### Why is the first translation slow?
+
+The first translation may take longer while the local model loads and warms up. The extension requests a warm-up on chat pages and after a model download. Later translations are usually faster. The exact time depends on your computer, browser, and chosen engine.
+
+## How to use
+
+### The toolbar
+
+The draggable toolbar appears on TwoStrangers pages.
+
+- **On / Off** switches captions for the current chat.
+- The **translation bar** button opens a manual translator.
+- The **settings** button opens this options page.
+- Drag the toolbar to move it. Use the chevron to collapse it to the small app icon.
+
+The start state comes from your country rules. Once you switch it manually, that choice stays for the current chat. A new match starts from the rules again.
+
+### Captions and the `+` button
+
+Captions appear underneath incoming messages. If a message is skipped because of your rules, hover or inspect the message and use `+` to translate that one message anyway. A `!` marker means the detected language is outside the supported set.
+
+### Translation bar
+
+Open the translation bar to:
+
+- choose your language and the stranger's language;
+- translate text manually;
+- swap the two languages;
+- copy the translated text;
+- insert it into the chat composer.
+
+The target language follows the stranger's country or detected language when the bar opens. You can change it manually.
+
+### Country rules
+
+The country rules decide how a new chat starts, not what the stranger is allowed to say. A blacklisted country starts with captions Off; turn them On for that chat from the toolbar. A foreign country such as Japan starts On when your language is English. The original message is never removed either way.
+
+### Turn it off or remove it
+
+- Switch the toolbar to **Off** for the current chat.
+- Turn off **Show the floating toolbar** in settings if you do not want the toolbar on the page.
+- Remove the extension from `chrome://extensions` if you no longer want it.
+- Removing the extension also removes its local settings and downloaded model/pack cache.
+
+## FAQ
+
+**Is this extension free?**  
+Yes. There is no account, subscription, or payment inside the extension.
+
+**Do I need an account?**  
+No. The extension does not create an account or log in to TwoStrangers for you.
+
+**Does it send my chat messages to an external translation server?**  
+No. The message is translated in your browser. There is no translation backend. Model downloads contact the model hosts, but chat text is not part of those requests.
+
+**Does it work offline?**  
+Translation can run without a network after the required model or language packs are downloaded. TwoStrangers itself needs the internet, and the first model/pack download needs the internet. Do not treat the whole browser or the whole site as offline.
+
+**Why do I have to download a model?**  
+The translation engine runs on your computer. The model contains the language knowledge, so it must be stored locally before translation can start.
+
+**Why is the first download so large?**  
+NLLB-200 600M is about 900 MB. It covers all 39 supported languages and writing variants and gives better quality than the small Bergamot packs. The optional 1.3B model is about 1.7 GB. Bergamot packs are much smaller but are downloaded per direction and do not cover every direction.
+
+**Which engine should I choose?**  
+Start with the default **Transformers.js 600M** if you have about 1 GB of free disk space and want good quality. Choose **1.3B** only if you have more memory and want the larger model. Choose **Bergamot** on a low-memory or low-storage machine, accepting that some directions may be unavailable.
+
+**Why is a message not translated?**  
+Common reasons:
+- the message is already in your language;
+- your country rule starts captions Off for this chat;
+- you switched the toolbar Off;
+- the detected language is unsupported;
+- the model or required pack has not been downloaded;
+- TwoStrangers changed its page layout and the extension needs an update.
+
+**Does it replace the original message?**  
+No. The caption is separate. The original text remains in the bubble.
+
+**Does it work on mobile?**  
+No. It is a desktop Chrome/Chromium extension.
+
+**Is this an official TwoStrangers extension?**  
+No. It is an independent community project and is not affiliated with the site.
+
+**Why does Chrome require Developer Mode?**  
+The extension is not currently distributed through the Chrome Web Store. Chrome requires Developer Mode to load an unpacked extension ZIP. Developer Mode is not needed after a store listing exists; this project does not have one yet.
+
+**How do I remove the extension?**  
+Open `chrome://extensions`, find **Caption Translator for TwoStrangers**, and choose **Remove**. You can also delete the extracted folder afterward.
+
+**Does it work in Edge?**  
+Edge is Chromium-based and may load the same ZIP, but it has not been officially tested. Only Chrome/Chromium desktop 111+ is supported. Firefox, Safari, and mobile browsers do not work.
+
+More answers: [docs/FAQ.md](docs/FAQ.md).
+
+## Troubleshooting
+
+**The extension does not appear on the site.**  
+Check that it is enabled in `chrome://extensions`, that you are on `twostrangers.pages.dev`, and that the page was loaded after the extension was installed. Refresh the page.
+
+**Chrome says the folder is invalid.**  
+Select the extracted folder that directly contains `manifest.json`, not the ZIP file and not its parent folder.
+
+**Translation does not start.**  
+Check the toolbar state and the readiness line in settings. Download the required model or pack. A missing model is intentionally not downloaded silently.
+
+**The model download fails.**  
+Check your connection and free disk space, then retry from settings. Model downloads come from Google Cloud Storage or Hugging Face. If one engine is unavailable, try the other.
+
+**A language is not translated.**  
+NLLB covers all 39 supported languages and writing variants. Bergamot may not have a release for every direction; the settings screen marks unavailable directions. `!` means the detected language is outside the supported set.
+
+**Captions disappear or the page looks broken after a TwoStrangers update.**  
+The site can change its markup. Refresh once; if it still fails, check for an updated release or open an issue with the browser version and a screenshot that does not contain a private conversation.
+
+More help: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md). For bugs, use the [bug report form](https://github.com/FlaBBB/twostrangers-translator/issues/new?template=bug_report.yml).
 
 ## Privacy
 
-> [!IMPORTANT]
-> Chat text never leaves your browser. There is no backend, account, analytics endpoint, or telemetry.
+- Chat message text is processed locally in your browser.
+- There is no translation server, account system, analytics, or telemetry.
+- The original message remains visible and unchanged.
+- Models and language packs are downloaded only when you press a download button.
+- Model downloads contact `storage.googleapis.com` and Hugging Face. Those hosts receive normal request information such as your IP address and browser user agent; they do not receive your chat text.
+- Country and language names come from your browser's locale data.
 
-- Permissions are limited to `storage` and `offscreen`.
-- Host access is limited to the chat origin and the model hosts: `storage.googleapis.com`, `huggingface.co`, and `*.hf.co`.
-- Model hosts are contacted only from user-pressed download buttons.
-- `content.js` contains no `fetch`, `XMLHttpRequest`, WebSocket, dynamic import, or ML runtime; a build test enforces this.
-- Download code lives only in `offscreen.js`. Chat text travels content → service worker → offscreen and back, all within the extension.
-- The page hook copies only matchmaking control frames. Chat text is never sent over that socket.
-- Language and country names come from `Intl.DisplayNames`.
+The site itself still uses the network and has its own privacy policy. This extension does not make the entire browser session offline.
 
-Full policy: **[SECURITY.md](SECURITY.md)**.
+Technical privacy details: [SECURITY.md](SECURITY.md) · [Architecture](docs/ARCHITECTURE.md).
 
-## Development
+## Documentation
 
-```bash
-bun install
-bun run build        # dist/
-bun run test         # unit tests over the built extension
-bun run test:e2e     # browser E2E on a local site replica
-bun run test:live    # smoke test against the live site
-bun run test:all     # all of the above
-```
-
-Current status: **104 unit, 102 browser, 8 live — all passing.** See [TEST-REPORT.md](TEST-REPORT.md).
-
-Useful scripts:
-
-| Command | Purpose |
+| Document | What it covers |
 |---|---|
-| `bun run site` | Build in dev mode and serve the local replica at `127.0.0.1:4173`. |
-| `bun run shot` | Regenerate the screenshots in `docs/`. |
-| `bun run zip` | Package `dist/` as a zip. |
-| `bun run build` | Bundle pages, workers, and WASM/ORT assets into `dist/`. |
-
-The E2E suite loads the real extension into Playwright Chromium and uses a page-local `ts:fake` engine for deterministic translations and download states. Chrome 151 stable ignores `--load-extension`; `TS_CHROME` can point the suite at another Chromium binary.
-
-Setup details, debugging notes, and the full source map live in **[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)**.
+| [FAQ](docs/FAQ.md) | Longer answers for users. |
+| [Troubleshooting](docs/TROUBLESHOOTING.md) | Step-by-step fixes for common problems. |
+| [Architecture](docs/ARCHITECTURE.md) | How the captions, gate, engines, and storage fit together. |
+| [Development](docs/DEVELOPMENT.md) | Local setup, tests, build, and release workflow. |
+| [Test report](TEST-REPORT.md) | What the automated suites cover and the latest results. |
+| [Contributing](CONTRIBUTING.md) | How to propose a change and what to keep intact. |
+| [Security](SECURITY.md) | Privacy model and private vulnerability reporting. |
+| [Changelog](CHANGELOG.md) | Version history. |
+| [License](LICENSE) | MIT. |
 
 ## Project status
 
-Early project (`0.1.0`), built against the live TwoStrangers UI. The site is not owned by this project and its markup can change. All site selectors are isolated in [`src/adapter.ts`](src/adapter.ts); that is the only file to repair when a layout change breaks mounting.
+**Pre-release 0.1.0.** The source and documentation are ready for a first release. The prebuilt ZIP is not published yet. The site is third-party and its layout can change; the extension does not claim to be official.
 
-Not in scope: voice, romanization, a dictionary, Firefox/Safari, mobile browsers, or a hosted translation service.
-
-## Contributing
-
-Issues and pull requests are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) before changing the site adapter or the download gate, and keep chat data out of logs, fixtures, and screenshots.
-
-For security-sensitive reports, use [SECURITY.md](SECURITY.md) instead of opening a public issue.
+If you want to help, start with [CONTRIBUTING.md](CONTRIBUTING.md). If you find a privacy or security problem, use [SECURITY.md](SECURITY.md) instead of a public issue.
 
 ## Credits
 
-- [TwoStrangers](https://twostrangers.pages.dev/) for the chat experience. This extension is independent and not affiliated with the site.
-- Mozilla's [Bergamot](https://browser.mt/) / [translations model registry](https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/db/models.json) and [`@mkljczk/bergamot-translator`](https://www.npmjs.com/package/@mkljczk/bergamot-translator).
+- [TwoStrangers](https://twostrangers.pages.dev/) for the chat experience. This project is independent and not affiliated with the site.
+- Mozilla's [Bergamot](https://browser.mt/) and the [Mozilla translations model registry](https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/db/models.json).
 - Hugging Face [Transformers.js](https://huggingface.co/docs/transformers.js) and the NLLB-200 ONNX models.
 - [`eld`](https://www.npmjs.com/package/eld) for lightweight language detection.
 
@@ -207,5 +317,5 @@ For security-sensitive reports, use [SECURITY.md](SECURITY.md) instead of openin
 [MIT](LICENSE) © 2026
 
 <p align="center">
-  <sub>Not affiliated with TwoStrangers. Use at your own discretion.</sub>
+  <sub>Unofficial extension · Not affiliated with TwoStrangers · Use at your own discretion.</sub>
 </p>

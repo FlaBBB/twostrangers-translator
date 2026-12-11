@@ -32,6 +32,7 @@ The unpacked extension is around **90 MB** before model downloads. Downloaded mo
 | `bun run test:all` | Unit, browser E2E, and live smoke. |
 | `bun run site` | Dev build plus a local replica at `http://127.0.0.1:4173`. |
 | `bun run shot` | Build and regenerate `docs/chat.png` and `docs/options.png`. |
+| `bun run shot:social` | Render `design/github-social-preview.png` at 1280×640. |
 | `bun run zip` | Package `dist/` as `twostrangers-translator.zip`. |
 
 Current expected status: **104 unit, 102 browser, 8 live**. The detailed matrix and latest results are in [TEST-REPORT.md](../TEST-REPORT.md).
@@ -97,10 +98,44 @@ scripts/         screenshot generator and dev server
 
 1. `bun run test:all`
 2. `bun run shot`
-3. `bun run build`
-4. `bun run zip`
-5. Check `dist/content.js` contains no `fetch`/WebSocket/ML runtime (the dist test does this).
-6. Update [TEST-REPORT.md](../TEST-REPORT.md) and the version in `package.json` / `src/manifest.json` when cutting a release.
+3. `bun run shot:social`
+4. `bun run build`
+5. `bun run zip`
+6. Check `dist/content.js` contains no `fetch`/WebSocket/ML runtime (the dist test does this).
+7. Update [TEST-REPORT.md](../TEST-REPORT.md), [CHANGELOG.md](../CHANGELOG.md), and the version in `package.json` / `src/manifest.json` when cutting a release.
+
+The repository has a release workflow at `.github/workflows/release.yml`. It runs on tags matching `v*.*.*` and will:
+
+1. verify that the tag, `package.json`, and `src/manifest.json` versions agree;
+2. run the unit and browser E2E suites;
+3. build `dist/`;
+4. create `twostrangers-translator-vX.Y.Z.zip` with `manifest.json` at the archive root;
+5. create a SHA-256 checksum; and
+6. attach both files to a GitHub Release.
+
+The workflow does not run live-site tests because the live smoke test depends on the third-party site and can be affected by bot protection.
+
+### Publishing the first release
+
+After the documentation and release workflow are reviewed and pushed:
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+The tag must be created only after the version in `package.json` and `src/manifest.json` is `0.1.0`. Do not create the tag or publish a release until the repository is ready for users. The GitHub Release is created by the workflow; it is not created manually.
+
+Once the release exists, update the README warning in the Install section and change the pre-release badge to the released version. The release ZIP is the beginner installation path; source builds remain for developers.
+
+## User documentation
+
+- [FAQ](FAQ.md)
+- [Troubleshooting](TROUBLESHOOTING.md)
+- [Architecture](ARCHITECTURE.md)
+- [Test report](../TEST-REPORT.md)
+
+Beginner docs should stay free of build commands and internal terminology. Put implementation details here or in the architecture guide instead.
 
 ## Contributing
 

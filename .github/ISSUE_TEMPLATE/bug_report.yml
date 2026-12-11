@@ -1,0 +1,80 @@
+name: Bug report
+description: Something in the extension is broken or behaves unexpectedly.
+title: "[Bug]: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a problem. Please do **not** paste real private chats, personal information, or screenshots of someone else's conversation. Use synthetic text or describe the issue instead.
+
+        For privacy or security problems, follow [SECURITY.md](https://github.com/FlaBBB/twostrangers-translator/blob/main/SECURITY.md) instead of opening a public issue.
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version
+      description: The browser you used, including the version.
+      placeholder: Chrome 131, Chromium 131, Edge 131
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: Windows 11, macOS 15, Ubuntu 24.04
+    validations:
+      required: true
+  - type: input
+    id: extension_version
+    attributes:
+      label: Extension version
+      description: Find it on chrome://extensions.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: engine
+    attributes:
+      label: Translation engine
+      options:
+        - Transformers.js — 600M
+        - Transformers.js — 1.3B
+        - Bergamot
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the problem and what you expected instead. Keep chat examples synthetic.
+      placeholder: The toolbar appears, but captions stay blank after the model is ready.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the settings page
+        2. Choose...
+        3. Open the chat...
+        4. See...
+    validations:
+      required: true
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots or logs (optional)
+      description: Use sample data. Do not include a real conversation, email address, or other personal information.
+      placeholder: Drag a synthetic screenshot here, or paste an error message without private chat text.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I checked the troubleshooting guide and this is not a duplicate.
+          required: true
+        - label: I removed private chat contents and personal information from this report.
+          required: true

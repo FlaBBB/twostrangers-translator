@@ -11,6 +11,7 @@
     "test:live": "bun test/e2e/live.mjs",
     "test:all": "bun run test && bun test/e2e/run.mjs && bun test/e2e/live.mjs",
     "shot": "bun run build && bun scripts/screenshot.mjs",
+    "shot:social": "bun scripts/social-preview.mjs",
     "zip": "cd dist && zip -qr ../twostrangers-translator.zip .",
     "site": "TS_DEV=1 bun run build.mjs && bun scripts/serve.mjs"
   },

@@ -1,0 +1,46 @@
+name: Feature request
+description: Suggest a user-facing improvement for the extension.
+title: "[Feature]: "
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please keep requests focused on the extension's single purpose: translated captions for TwoStrangers. Do not include private chat content or personal information.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: Describe the user need or frustration, not only the proposed implementation.
+      placeholder: I want to know which language was detected before a message is skipped.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+      description: What should the extension do?
+      placeholder: Show the detected language in the caption or toolbar.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Any workaround or different approach you have tried.
+  - type: textarea
+    id: privacy
+    attributes:
+      label: Privacy or data impact
+      description: Would this require sending chat data, adding analytics, or changing permissions? Please say so.
+      placeholder: This should stay local; no new external requests.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: This request is about TwoStrangers captions, not an unrelated feature.
+          required: true
+        - label: I did not include private chat contents or personal information.
+          required: true

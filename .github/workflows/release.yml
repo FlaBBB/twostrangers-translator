@@ -1,0 +1,72 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Test, package, and release
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # actions/checkout v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # oven-sh/setup-bun v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Check tag and manifest versions
+        run: |
+          version="$(jq -r .version package.json)"
+          manifest_version="$(jq -r .version src/manifest.json)"
+          test "${GITHUB_REF_NAME}" = "v${version}"
+          test "${manifest_version}" = "${version}"
+
+      - name: Run unit tests
+        run: bun run test
+
+      - name: Install Playwright Chromium
+        run: bunx playwright install --with-deps chromium
+
+      - name: Run browser E2E tests
+        run: bun run test:e2e
+
+      - name: Build the extension
+        run: bun run build
+
+      - name: Package ZIP and checksum
+        run: |
+          bun run zip
+          mkdir -p release
+          artifact="release/twostrangers-translator-${GITHUB_REF_NAME}.zip"
+          cp twostrangers-translator.zip "${artifact}"
+          (cd release && sha256sum "$(basename "${artifact}")" > "$(basename "${artifact}").sha256")
+          test "$(unzip -Z1 "${artifact}" | grep -cx 'manifest.json')" -eq 1
+          test "$(unzip -p "${artifact}" manifest.json | jq -r .version)" = "${GITHUB_REF_NAME#v}"
+
+      - name: Store release artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # actions/upload-artifact v4
+        with:
+          name: extension-release
+          path: release/*
+          if-no-files-found: error
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" release/* \
+            --title "Caption Translator ${GITHUB_REF_NAME}" \
+            --generate-notes

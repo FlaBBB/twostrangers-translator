@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security or privacy report
+    url: https://github.com/FlaBBB/twostrangers-translator/security/policy
+    about: Please report security and privacy problems privately, not in a public issue.
+  - name: User help
+    url: https://github.com/FlaBBB/twostrangers-translator/blob/main/docs/TROUBLESHOOTING.md
+    about: Installation and caption problems that may already have a solution.

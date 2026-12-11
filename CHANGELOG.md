@@ -1,0 +1,42 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses semantic version tags.
+
+> [Back to README](README.md) · [Development](docs/DEVELOPMENT.md)
+
+## [Unreleased]
+
+### Added
+
+- Beginner-friendly installation and first-use documentation.
+- FAQ and troubleshooting guides.
+- GitHub issue forms for bug reports and feature requests.
+- Release workflow that tests, packages, checksums, and attaches the extension ZIP to a version tag.
+- GitHub social preview artwork.
+- Changelog.
+
+## [0.1.0] - 2026-12-11
+
+This is the initial source version. No public Chrome Web Store listing or downloadable release was published on this date.
+
+### Added
+
+- On-device translated captions under incoming TwoStrangers messages, without replacing the original text.
+- Transformers.js NLLB-200 support with the 600M model as the default and the 1.3B model as an optional higher-quality download.
+- Bergamot language-pack fallback for low-memory and low-storage machines.
+- 39 supported languages and writing variants, including non-Latin scripts and Traditional Chinese.
+- Country-aware caption start rules and a two-state On/Off chat toolbar.
+- Draggable translation bar with language swap, copy, and insert-into-chat.
+- One-message translation action for skipped messages.
+- Explicit model/pack downloads with readiness checks; no translation-time model downloads.
+- Support for the site's legacy chat shell and newer full-page chat layout.
+- Local settings, download-state checks, and cache clearing.
+- Unit, browser E2E, and live smoke tests.
+- Privacy checks that keep chat text and ML runtimes out of the content-script bundle.
+
+### Known limitations
+
+- Chrome/Chromium desktop only; Firefox, Safari, and mobile browsers are not supported.
+- No Chrome Web Store listing or prebuilt public release yet.
+- 1.3B quality is opt-in and never selected automatically.
+- Bergamot language availability varies by direction.
