@@ -17,219 +17,195 @@
     </header>
 
     <main class="wrap">
-      <div class="page-head">
-        <h1>Caption settings</h1>
-        <p class="sub">Choose what you read, when captions start, and the one download you need.</p>
-      </div>
-
-      <section id="welcome" class="welcome hide" aria-label="First-time setup">
-        <p><strong>First time?</strong> Pick your language, download once, then open a chat.</p>
-        <button id="finish" class="ghost compact" type="button">Open a chat</button>
+      <section id="welcome" class="block hide">
+        <h1>Two clicks to readable chats</h1>
+        <p class="sub">Captions sit under each message in your language. The stranger's words are never changed.</p>
+        <ol class="steps">
+          <li>Pick the language you read.</li>
+          <li>Choose which languages to translate, then download their packs — nothing downloads during a chat.</li>
+        </ol>
+        <div class="row gap" style="margin-top: 14px">
+          <button id="downloadCta" class="primary" type="button">Set up downloads</button>
+          <button id="finish" class="ghost" type="button">Open a chat</button>
+        </div>
       </section>
 
-      <ol class="setup">
-        <li class="step">
-          <span class="step-num" aria-hidden="true">1</span>
-          <div class="step-body">
-            <div class="step-head">
-              <h2>Language you read</h2>
-              <p class="sub">Captions appear here. The stranger's words stay untouched.</p>
-            </div>
-            <label class="field">
-              <span class="sr-only">Read captions in</span>
-              <select id="target"></select>
-            </label>
+      <section class="block">
+        <div class="block-head">
+          <div>
+            <h2>Your language</h2>
+            <p class="sub">Captions are written in this language.</p>
           </div>
-        </li>
-
-        <li class="step" id="rulesBlock">
-          <span class="step-num" aria-hidden="true">2</span>
-          <div class="step-body">
-            <div class="step-head">
-              <h2>When captions start</h2>
-              <p class="sub">Set the starting state for a new chat. The toolbar switches it On or Off from there.</p>
-            </div>
-            <div class="seg" role="radiogroup" aria-label="When captions start">
-              <label><input type="radio" name="mode" value="always" /><span>Everywhere</span></label>
-              <label><input type="radio" name="mode" value="only" /><span>Only listed</span></label>
-              <label><input type="radio" name="mode" value="except" /><span>Except listed</span></label>
-            </div>
-            <p id="modeNote" class="mode-note"></p>
-
-            <details id="countryDetails" class="more country-details">
-              <summary><span id="countrySummary">Choose countries</span></summary>
-              <div class="more-body">
-                <p class="sub">Add a language to include every country where it is main, or add one country.</p>
-                <div class="combo" id="rulePicker">
-                  <input
-                    id="ruleInput"
-                    type="text"
-                    role="combobox"
-                    aria-expanded="false"
-                    aria-controls="ruleList"
-                    aria-autocomplete="list"
-                    aria-label="Add a language or country"
-                    placeholder="Add a language or country"
-                    autocomplete="off"
-                    spellcheck="false"
-                  />
-                  <div id="ruleList" class="combo-list" role="listbox" aria-label="Languages and countries" hidden></div>
-                </div>
-                <div id="tags" class="tags" aria-live="polite"></div>
-                <div class="row between tags-foot">
-                  <button id="clearAll" class="quiet" type="button">Clear all</button>
-                </div>
-              </div>
-            </details>
-          </div>
-        </li>
-
-        <li class="step" id="engineBlock">
-          <span class="step-num" aria-hidden="true">3</span>
-          <div class="step-body">
-            <div class="step-head">
-              <h2>Offline translation</h2>
-              <p class="sub">Download once. Everything runs on this device.</p>
-            </div>
-
-            <div id="readiness" class="status-line" role="status">
-              <span class="status-dot" aria-hidden="true"></span>
-              <div class="status-copy">
-                <strong id="readinessTitle">Checking downloads…</strong>
-                <span id="readinessText" class="status-detail"></span>
-              </div>
-              <button id="testTranslation" class="ghost compact hide" type="button">Test translation</button>
-            </div>
-            <p id="testOut" class="output muted hide" aria-live="polite"></p>
-
-            <div class="engine-current">
-              <div>
-                <strong id="engineName">NLLB-200</strong>
-                <p id="engineMeta" class="sub">Checking this device…</p>
-              </div>
-              <div id="engineActions" class="engine-actions">
-                <button id="tfDownload" class="primary" type="button">Download model</button>
-                <button id="downloadMissing" class="primary compact hide" type="button">Download packs</button>
-              </div>
-            </div>
-
-            <div id="packFeedback" class="download-feedback hide">
-              <div id="packProgressWrap" class="progress hide"><div id="packProgress"></div></div>
-              <p id="packStatus" class="sub status-error hide" aria-live="polite"></p>
-            </div>
-            <div id="tfFeedback" class="download-feedback hide">
-              <div id="tfProgressWrap" class="progress hide"><div id="tfProgress"></div></div>
-              <p id="tfStatus" class="sub status-error hide" aria-live="polite"></p>
-            </div>
-
-            <details id="engineDetails" class="more">
-              <summary>Advanced: engine and model</summary>
-              <div class="more-body">
-                <div class="engines" role="radiogroup" aria-label="Translation engine">
-                  <label class="engine-row">
-                    <input type="radio" name="engine" value="transformers" />
-                    <div class="engine-copy">
-                      <div class="engine-title">
-                        <strong>Transformers.js</strong>
-                        <span class="pill good">Recommended · Best quality</span>
-                      </div>
-                      <p class="sub">NLLB-200. Runs on CPU; WebGPU makes it faster.</p>
-                      <p id="gpuBadge" class="engine-note">Checking WebGPU…</p>
-                    </div>
-                  </label>
-                  <label class="engine-row">
-                    <input type="radio" name="engine" value="bergamot" />
-                    <div class="engine-copy">
-                      <div class="engine-title">
-                        <strong>Bergamot</strong>
-                        <span class="pill">Lightest fallback</span>
-                      </div>
-                      <p class="sub">Small packs for very low-end machines where NLLB is too heavy.</p>
-                    </div>
-                  </label>
-                </div>
-
-                <div id="bergamotPanel" class="engine-panel">
-                  <div class="panel-head">
-                    <div>
-                      <h3>Language packs</h3>
-                      <p class="sub">Downloads both directions for every allowed language. Pairs without English pivot through it.</p>
-                    </div>
-                    <div class="panel-actions">
-                      <span id="packCount" class="sub mono"></span>
-                      <button id="clearCache" class="ghost compact" type="button" hidden>Clear cache</button>
-                    </div>
-                  </div>
-                  <div id="packRows" class="pack-list"></div>
-                </div>
-
-                <div id="runtimePanel" class="engine-panel hide">
-                  <div class="panel-head">
-                    <div>
-                      <div class="panel-title">
-                        <h3>Model</h3>
-                        <span id="tfDevice" class="pill mono" hidden>Device: checking…</span>
-                      </div>
-                      <p id="tfModelSub" class="sub">NLLB-200 distilled 600M · quantized ONNX. The default; fastest.</p>
-                    </div>
-                  </div>
-                  <div class="engines model-choice" role="radiogroup" aria-label="NLLB model quality">
-                    <label class="engine-row">
-                      <input type="radio" name="tfModel" value="600m" />
-                      <div class="engine-copy">
-                        <div class="engine-title">
-                          <strong>Standard</strong>
-                          <span class="pill">Default</span>
-                        </div>
-                        <p class="sub">600M · about 900 MB · fastest, best on CPU-only machines.</p>
-                      </div>
-                    </label>
-                    <label class="engine-row">
-                      <input type="radio" name="tfModel" value="1.3b" />
-                      <div class="engine-copy">
-                        <div class="engine-title">
-                          <strong>Higher quality</strong>
-                          <span class="pill good">1.3B</span>
-                        </div>
-                        <p class="sub">1.3B · about 1.7 GB · better translations; best with WebGPU.</p>
-                      </div>
-                    </label>
-                  </div>
-                  <p id="tfModelNote" class="engine-note">Checking hardware…</p>
-                  <div class="model-actions">
-                    <button id="tfDelete" class="ghost" type="button" hidden>Clear model cache</button>
-                  </div>
-                </div>
-              </div>
-            </details>
-          </div>
-        </li>
-      </ol>
-
-      <section class="pref-row">
-        <div>
-          <h2>Floating toolbar</h2>
-          <p class="sub">Show the draggable On/Off toolbar above the chat.</p>
         </div>
-        <label class="check">
-          <input id="showToolbar" type="checkbox" />
-          <span>Show</span>
+        <label class="field">
+          <span class="field-label">Read captions in</span>
+          <select id="target"></select>
         </label>
       </section>
 
-      <footer class="foot">
-        <p class="sub">Not affiliated with TwoStrangers · v0.1.0</p>
-        <details class="more">
-          <summary>Privacy and diagnostics</summary>
-          <div class="more-body">
-            <p class="sub">
-              Bergamot and Transformers.js run on this device. Models download only when you press a download
-              button, and chat messages never leave the browser. Country and language names come from your
-              browser's own locale data.
-            </p>
-            <p id="injection" class="sub small">Checking the page script…</p>
+      <section class="block" id="rulesBlock">
+        <div class="block-head">
+          <div>
+            <h2>Caption start rule</h2>
+            <p class="sub">How captions start in each new chat. The toolbar then switches On / Off only.</p>
           </div>
-        </details>
+        </div>
+        <div class="seg" role="radiogroup" aria-label="Caption start rule">
+          <label><input type="radio" name="mode" value="always" /><span>All messages</span></label>
+          <label><input type="radio" name="mode" value="only" /><span>Only these</span></label>
+          <label><input type="radio" name="mode" value="except" /><span>All except these</span></label>
+        </div>
+        <p id="modeNote" class="sub" style="margin-top: 12px"></p>
+
+        <div class="block-head" id="ruleHead" style="margin-top: 26px">
+          <div>
+            <h3>Countries</h3>
+            <p class="sub">Pick a language to add every country where it is main, or add a single country.</p>
+          </div>
+        </div>
+        <div class="combo" id="rulePicker">
+          <input
+            id="ruleInput"
+            type="text"
+            role="combobox"
+            aria-expanded="false"
+            aria-controls="ruleList"
+            aria-autocomplete="list"
+            aria-label="Add a language or country"
+            placeholder="Add a language or country"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <div id="ruleList" class="combo-list" role="listbox" aria-label="Languages and countries" hidden></div>
+        </div>
+        <div id="tags" class="tags" aria-live="polite"></div>
+        <div class="row between tags-foot">
+          <p id="tagCount" class="sub"></p>
+          <button id="clearAll" class="quiet" type="button">Clear all</button>
+        </div>
+      </section>
+
+      <section class="block" id="engineBlock">
+        <div class="block-head">
+          <div>
+            <h2>Translation engine</h2>
+            <p class="sub">Both engines run on this device. Chat text never leaves the browser.</p>
+          </div>
+        </div>
+
+        <div id="readiness" class="status-line" role="status">
+          <span class="status-dot" aria-hidden="true"></span>
+          <div class="status-copy">
+            <strong id="readinessTitle">Checking downloads…</strong>
+            <span id="readinessText" class="status-detail"></span>
+          </div>
+          <button id="testTranslation" class="ghost compact hide" type="button">Test translation</button>
+        </div>
+        <p id="testOut" class="output muted hide" aria-live="polite"></p>
+
+        <div class="engines" role="radiogroup" aria-label="Translation engine">
+          <label class="engine-row">
+            <input type="radio" name="engine" value="transformers" />
+            <div class="engine-copy">
+              <div class="engine-title">
+                <strong>Transformers.js</strong>
+                <span class="pill good">Recommended · Best quality</span>
+              </div>
+              <p class="sub">NLLB-200: 600M default or 1.3B higher quality. Runs on CPU; WebGPU makes it faster.</p>
+              <p id="gpuBadge" class="engine-note">Checking WebGPU…</p>
+            </div>
+          </label>
+          <label class="engine-row">
+            <input type="radio" name="engine" value="bergamot" />
+            <div class="engine-copy">
+              <div class="engine-title">
+                <strong>Bergamot</strong>
+                <span class="pill">Lightest fallback</span>
+              </div>
+              <p class="sub">Small packs for very low-end machines where NLLB is too heavy.</p>
+            </div>
+          </label>
+        </div>
+
+        <div id="bergamotPanel" class="engine-panel">
+          <div class="panel-head">
+            <div>
+              <h3>Language packs</h3>
+              <p class="sub">Downloads both directions for every allowed language. Pairs without English pivot through it.</p>
+            </div>
+            <div class="panel-actions">
+              <span id="packCount" class="sub mono"></span>
+              <button id="clearCache" class="ghost compact" type="button" hidden>Clear cache</button>
+              <button id="downloadMissing" class="primary compact" type="button">Download</button>
+            </div>
+          </div>
+          <div id="packRows" class="pack-list"></div>
+          <div id="packProgressWrap" class="progress hide"><div id="packProgress"></div></div>
+          <p id="packStatus" class="sub status-error hide" aria-live="polite"></p>
+        </div>
+
+        <div id="runtimePanel" class="engine-panel hide">
+          <div class="panel-head">
+            <div>
+              <div class="panel-title">
+                <h3>Model</h3>
+                <span id="tfDevice" class="pill mono" hidden>Device: checking…</span>
+              </div>
+              <p id="tfModelSub" class="sub">NLLB-200 distilled 600M · quantized ONNX. The default; fastest.</p>
+            </div>
+          </div>
+          <div class="engines model-choice" role="radiogroup" aria-label="NLLB model quality">
+            <label class="engine-row">
+              <input type="radio" name="tfModel" value="600m" />
+              <div class="engine-copy">
+                <div class="engine-title">
+                  <strong>Standard</strong>
+                  <span class="pill">Default</span>
+                </div>
+                <p class="sub">600M · about 900 MB · fastest, best on CPU-only machines.</p>
+              </div>
+            </label>
+            <label class="engine-row">
+              <input type="radio" name="tfModel" value="1.3b" />
+              <div class="engine-copy">
+                <div class="engine-title">
+                  <strong>Higher quality</strong>
+                  <span class="pill good">1.3B</span>
+                </div>
+                <p class="sub">1.3B · about 1.7 GB · better translations; best with WebGPU.</p>
+              </div>
+            </label>
+          </div>
+          <p id="tfModelNote" class="engine-note">Checking hardware…</p>
+          <div class="model-actions">
+            <button id="tfDownload" class="primary" type="button">Download model</button>
+            <button id="tfDelete" class="ghost" type="button" hidden>Clear model cache</button>
+          </div>
+          <div id="tfProgressWrap" class="progress hide"><div id="tfProgress"></div></div>
+          <p id="tfStatus" class="sub status-error hide" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <section class="block">
+        <div class="block-head">
+          <div>
+            <h2>On the page</h2>
+            <p class="sub">The floating toolbar sits above the chat. Collapse it with the chevron when you don't need it.</p>
+          </div>
+        </div>
+        <label class="check">
+          <input id="showToolbar" type="checkbox" />
+          <span>Show the floating toolbar</span>
+        </label>
+      </section>
+
+      <footer class="block">
+        <p class="sub">
+          Bergamot and Transformers.js run on this device. Models download only when you press a download button, and
+          chat messages never leave the browser. Country and language names come from your browser's own locale data.
+        </p>
+        <p class="sub small" id="injection" style="margin-top: 8px">Checking the page script…</p>
+        <p class="sub small" style="margin-top: 8px">Not affiliated with TwoStrangers · v0.1.0</p>
       </footer>
     </main>
 

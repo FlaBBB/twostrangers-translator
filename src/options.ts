@@ -1,4 +1,4 @@
-import { createEngine, type Availability } from "./engine";
+import { createEngine } from "./engine";
 import {
   LANGUAGES,
   TARGETS,
@@ -18,9 +18,9 @@ const targetSelect = byId<HTMLSelectElement>("target");
 const ruleInput = byId<HTMLInputElement>("ruleInput");
 const ruleList = byId<HTMLElement>("ruleList");
 const rulePicker = byId<HTMLElement>("rulePicker");
-const countryDetails = byId<HTMLDetailsElement>("countryDetails");
-const countrySummary = byId<HTMLElement>("countrySummary");
+const ruleHead = byId<HTMLElement>("ruleHead");
 const tags = byId<HTMLElement>("tags");
+const tagCount = byId<HTMLElement>("tagCount");
 const clearAll = byId<HTMLButtonElement>("clearAll");
 const modeNote = byId<HTMLParagraphElement>("modeNote");
 const modeInputs = [...document.querySelectorAll<HTMLInputElement>("input[name=mode]")];
@@ -30,14 +30,9 @@ const modelInputs = [...document.querySelectorAll<HTMLInputElement>("input[name=
 const readiness = byId<HTMLElement>("readiness");
 const readinessTitle = byId<HTMLElement>("readinessTitle");
 const readinessText = byId<HTMLElement>("readinessText");
-const engineName = byId<HTMLElement>("engineName");
-const engineMeta = byId<HTMLElement>("engineMeta");
-const engineActions = byId<HTMLElement>("engineActions");
 const downloadMissing = byId<HTMLButtonElement>("downloadMissing");
 const testTranslation = byId<HTMLButtonElement>("testTranslation");
 const testOut = byId<HTMLElement>("testOut");
-const packFeedback = byId<HTMLElement>("packFeedback");
-const tfFeedback = byId<HTMLElement>("tfFeedback");
 const packRows = byId<HTMLElement>("packRows");
 const packCount = byId<HTMLElement>("packCount");
 const packStatus = byId<HTMLParagraphElement>("packStatus");
@@ -111,9 +106,6 @@ function setMode(mode: Settings["autoTranslate"]["mode"]) {
   settings = { ...settings, autoTranslate: { ...settings.autoTranslate, mode } };
   persist();
   render();
-  if (mode !== "always" && settings.autoTranslate.countries.length === 0) {
-    countryDetails.open = true;
-  }
   renderPacks();
   void renderReadiness();
 }
@@ -295,59 +287,39 @@ function renderTags() {
     tag.append(name, language, remove);
     tags.append(tag);
   }
-  clearAll.hidden = chosen.length === 0;
-  countrySummary.textContent =
+  tagCount.textContent =
     chosen.length === 0
-      ? settings.autoTranslate.mode === "except"
-        ? "Choose excluded countries"
-        : "Choose countries"
-      : `Edit ${settings.autoTranslate.mode === "except" ? "excluded countries" : "countries"} · ${chosen.length} selected`;
+      ? "No countries yet."
+      : `${chosen.length} ${chosen.length === 1 ? "country" : "countries"}`;
+  clearAll.hidden = chosen.length === 0;
 }
 
 function renderNote() {
   const { mode, countries } = settings.autoTranslate;
   if (mode === "always") {
-    modeNote.textContent = "Start On everywhere.";
+    modeNote.textContent = "Captions start On in every new chat. Choose “Only these” or “All except these” to limit it.";
     return;
   }
   if (mode === "only") {
     modeNote.textContent =
       countries.length === 0
-        ? "Choose at least one country below."
-        : "Start On only in listed countries.";
+        ? "Captions start Off in every new chat — add a language or country below."
+        : `Captions start On only for ${countries.length} ${countries.length === 1 ? "country" : "countries"}. The toolbar can turn them On for a chat.`;
     return;
   }
   modeNote.textContent =
     countries.length === 0
-      ? "Start On everywhere."
-      : "Start On except in listed countries.";
-}
-
-function renderEngineSummary() {
-  if (settings.engine === "bergamot") {
-    engineName.textContent = "Bergamot";
-    engineMeta.textContent = "Language packs · about 15–40 MB per language";
-    return;
-  }
-  const high = settings.model === "1.3b";
-  engineName.textContent = "NLLB-200";
-  engineMeta.textContent = high
-    ? "Transformers.js · Higher quality 1.3B · about 1.7 GB"
-    : "Transformers.js · Standard 600M · about 900 MB";
-}
-
-function syncEngineActions() {
-  const noDownload =
-    settings.engine === "transformers"
-      ? downloaded.transformers.downloaded
-      : scopeState().available === 0 || scopeState().missing.length === 0;
-  engineActions.classList.toggle("hide", noDownload);
+      ? "Nothing is excluded, so captions start On in every new chat."
+      : `Captions start On everywhere except ${countries.length} ${countries.length === 1 ? "country" : "countries"}.`;
 }
 
 function render() {
   for (const input of modeInputs) input.checked = input.value === settings.autoTranslate.mode;
   const limited = settings.autoTranslate.mode !== "always";
-  countryDetails.classList.toggle("hide", !limited);
+  ruleHead.classList.toggle("hide", !limited);
+  rulePicker.classList.toggle("hide", !limited);
+  tags.classList.toggle("hide", !limited);
+  document.querySelector(".tags-foot")?.classList.toggle("hide", !limited);
   if (!limited) closeList();
   else if (listOpen) renderList();
   renderTags();
@@ -356,12 +328,6 @@ function render() {
   for (const input of modelInputs) input.checked = input.value === settings.model;
   bergamotPanel.classList.toggle("hide", settings.engine !== "bergamot");
   runtimePanel.classList.toggle("hide", settings.engine !== "transformers");
-  packFeedback.classList.toggle("hide", settings.engine !== "bergamot");
-  tfFeedback.classList.toggle("hide", settings.engine !== "transformers");
-  tfDownload.hidden = settings.engine !== "transformers" || downloaded.transformers.downloaded;
-  if (settings.engine !== "bergamot") downloadMissing.classList.add("hide");
-  renderEngineSummary();
-  syncEngineActions();
 }
 
 /* ---------------- downloads ---------------- */
@@ -576,13 +542,9 @@ function renderPacks() {
     }`;
   }
 
-  downloadMissing.classList.toggle(
-    "hide",
-    settings.engine !== "bergamot" || ordered.length === 0 || missing.length === 0,
-  );
+  downloadMissing.classList.toggle("hide", ordered.length === 0 || missing.length === 0);
   downloadMissing.textContent = `Download ${missing.length} pack${missing.length === 1 ? "" : "s"}`;
   clearCache.hidden = downloaded.bergamot.dirs.length === 0;
-  syncEngineActions();
 }
 
 function renderTransformers() {
@@ -591,7 +553,7 @@ function renderTransformers() {
   const high = settings.model === "1.3b";
   tfStatus.classList.add("hide");
   tfStatus.textContent = "";
-  tfDownload.hidden = tf.downloaded || settings.engine !== "transformers";
+  tfDownload.hidden = tf.downloaded;
   tfDelete.hidden = !tf.downloaded;
   tfDevice.hidden = !tf.downloaded;
   tfDevice.textContent = `Device: ${device === "webgpu" ? "WebGPU" : "CPU (WASM)"}`;
@@ -611,7 +573,6 @@ function renderTransformers() {
     ? "WebGPU available."
     : "No WebGPU detected — CPU mode is active.";
   gpuBadge.className = `engine-note${gpu ? "" : " warn"}`;
-  syncEngineActions();
 }
 
 async function renderReadiness() {
@@ -619,7 +580,7 @@ async function renderReadiness() {
   const target = settings.target;
 
   if (kind === "transformers") {
-    let availability: Availability;
+    let availability: Awaited<ReturnType<typeof engine.availability>>;
     try {
       availability = await engine.availability({ from: target === "en" ? "ja" : "en", to: target });
     } catch {
@@ -630,12 +591,12 @@ async function renderReadiness() {
       isEngineReadyForTarget("transformers", target, downloaded) || availability === "available";
     readiness.className = `status-line ${ready ? "ok" : "off"}`;
     testTranslation.classList.toggle("hide", !ready);
-    readinessTitle.textContent = ready ? "Ready to translate" : "Finish setup";
+    readinessTitle.textContent = ready ? "Translations ready" : "Translation is off";
     readinessText.textContent = ready
-      ? "Runs offline on this device."
+      ? "Every supported language works offline."
       : settings.model === "1.3b"
-        ? "Download the 1.3B model to start translating."
-        : "Download the 600M model to start translating.";
+        ? "Download the 1.3B model below to start translating."
+        : "Download the model below to start translating.";
     return;
   }
 
@@ -646,16 +607,16 @@ async function renderReadiness() {
   testTranslation.classList.toggle("hide", !ready);
 
   if (empty) {
-    readinessTitle.textContent = "Choose languages";
-    readinessText.textContent = "Add at least one country above, then download its packs.";
+    readinessTitle.textContent = "No languages allowed";
+    readinessText.textContent = "Add countries above to choose which packs to download.";
   } else if (available === 0) {
-    readinessTitle.textContent = "No packs for these languages";
-    readinessText.textContent = "Change the countries above, or use Transformers.js.";
+    readinessTitle.textContent = "No pack for these languages";
+    readinessText.textContent = "Try Transformers.js, or change the rules above.";
   } else if (ready) {
-    readinessTitle.textContent = "Ready to translate";
+    readinessTitle.textContent = "Translations ready";
     readinessText.textContent = "Every allowed language has its pack.";
   } else {
-    readinessTitle.textContent = "Finish setup";
+    readinessTitle.textContent = "Translation is off";
     readinessText.textContent = `${missing.length} pack${missing.length === 1 ? "" : "s"} still to download.`;
   }
 }
@@ -855,9 +816,6 @@ async function init() {
     if (!listOpen) return;
     if (!rulePicker.contains(event.target as Node)) closeList();
   });
-  countryDetails.addEventListener("toggle", () => {
-    if (!countryDetails.open) closeList();
-  });
 
   clearAll.addEventListener("click", () => {
     settings = { ...settings, autoTranslate: { ...settings.autoTranslate, countries: [] } };
@@ -883,6 +841,10 @@ async function init() {
 
   chrome.storage.onChanged.addListener(() => {
     if (!busy) void refreshDownloads();
+  });
+
+  byId<HTMLButtonElement>("downloadCta").addEventListener("click", () => {
+    byId<HTMLElement>("engineBlock").scrollIntoView({ behavior: "smooth", block: "start" });
   });
 
   byId<HTMLButtonElement>("finish").addEventListener("click", async () => {
