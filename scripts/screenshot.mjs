@@ -12,7 +12,7 @@ await mkdir("docs", { recursive: true });
 
 const dir = await mkdtemp(join(tmpdir(), "ts-shot-"));
 const context = await chromium.launchPersistentContext(dir, {
-  executablePath: `${process.env.HOME}/.cache/ms-playwright/chromium-1234/chrome-linux64/chrome`,
+  executablePath: process.env.TS_CHROME ?? chromium.executablePath(),
   headless: true,
   viewport: { width: 640, height: 720 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`],

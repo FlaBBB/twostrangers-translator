@@ -37,9 +37,7 @@ const check = (name, ok, extra = "") => results.push({ name, ok: Boolean(ok), ex
 
 const userDataDir = await mkdtemp(join(tmpdir(), "ts-e2e-"));
 // Chrome 151 ignores --load-extension; Playwright's bundled Chromium still honours it.
-const executablePath =
-  process.env.TS_CHROME ??
-  `${process.env.HOME}/.cache/ms-playwright/chromium-1234/chrome-linux64/chrome`;
+const executablePath = process.env.TS_CHROME ?? chromium.executablePath();
 
 const context = await chromium.launchPersistentContext(userDataDir, {
   executablePath,

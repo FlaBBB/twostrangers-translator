@@ -38,7 +38,7 @@ jobs:
         run: bun run test
 
       - name: Install Playwright Chromium
-        run: bunx playwright install --with-deps chromium
+        run: bun run browsers
 
       - name: Run browser E2E tests
         run: bun run test:e2e

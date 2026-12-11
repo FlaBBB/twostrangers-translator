@@ -6,7 +6,7 @@
 
 - [Bun](https://bun.sh)
 - Chromium or Chrome **111+** on desktop
-- Playwright's Chromium for browser tests (installed with the dev dependencies)
+- Playwright's Chromium for browser tests (`bun run browsers`)
 
 The project has no backend, database, or build service. Everything runs from `dist/`.
 
@@ -28,6 +28,7 @@ The unpacked extension is around **90 MB** before model downloads. Downloaded mo
 | `bun run build` | Bundle pages, content scripts, background worker, offscreen runtime; copy WASM/ORT assets. |
 | `bun run test` | Build and run the unit suite (`test/unit`). |
 | `bun run test:e2e` | Build and run the browser E2E suite on a local replica (`test/site`). |
+| `bun run browsers` | Install the Playwright Chromium revision expected by this checkout. |
 | `bun run test:live` | Smoke-test the live site with a fresh profile. |
 | `bun run test:all` | Unit, browser E2E, and live smoke. |
 | `bun run site` | Dev build plus a local replica at `http://127.0.0.1:4173`. |
@@ -47,7 +48,7 @@ localStorage.setItem("ts:fake", JSON.stringify({ downloadable: true }));
 
 That hook lets tests exercise downloaded/not-downloaded states, missing packs, and engine switching without fetching hundreds of megabytes. Keep `FakeEngine` and the `ts:fake` hook intact when changing the client engine layer.
 
-Chrome 151 stable ignores `--load-extension`; the suite uses Playwright's bundled Chromium. Point `TS_CHROME` at another Chromium binary when needed.
+Chrome 151 stable ignores `--load-extension`; the suite uses Playwright's bundled Chromium. Point `TS_CHROME` at another Chromium binary when needed. Run `bun run browsers` after installing dependencies so the browser revision matches the Playwright package.
 
 The live suite uses a fresh profile and may encounter the site's normal bot/rate-limit responses. Treat a network challenge as an environment issue, not an extension failure.
 

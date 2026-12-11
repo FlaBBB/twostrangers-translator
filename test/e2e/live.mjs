@@ -8,7 +8,7 @@ import { join } from "node:path";
 
 const URL = "https://twostrangers.pages.dev/chat";
 const EXT = resolve("dist");
-const chromiumPath = `${process.env.HOME}/.cache/ms-playwright/chromium-1234/chrome-linux64/chrome`;
+const chromiumPath = process.env.TS_CHROME ?? chromium.executablePath();
 const results = [];
 const check = (name, ok, extra = "") => results.push({ name, ok: Boolean(ok), extra });
 
