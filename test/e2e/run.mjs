@@ -452,6 +452,14 @@ try {
       (await page.locator(".ts-bar .swap").getAttribute("aria-label")) === "Swap languages" &&
       (await page.locator(".ts-bar .swap svg").count()) === 1,
   );
+  const controlHeights = await page
+    .locator(".ts-bar .swap, .ts-bar select")
+    .evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().height)));
+  check(
+    "language controls share one height",
+    new Set(controlHeights).size === 1,
+    controlHeights.join("×"),
+  );
   await page.locator(".ts-bar .swap").click();
   check(
     "swap exchanges the language pair",

@@ -69,11 +69,14 @@ const STYLE = `
 .field > span { display: block; color: var(--muted); font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; margin-bottom: 5px; }
 select, textarea {
   width: 100%; font: inherit; color: var(--ink); background: var(--surface);
-  border: 1px solid var(--line); border-radius: 9px; padding: 7px 9px;
+  border: 1px solid var(--line); border-radius: 9px;
 }
+select { height: 36px; padding: 0 9px; }
+textarea { padding: 7px 9px; }
 select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent; }
 .swap {
-  all: unset; flex: none; display: grid; place-items: center; width: 36px; height: 36px;
+  all: unset; box-sizing: border-box; flex: none; display: grid; place-items: center;
+  width: 36px; height: 36px;
   border: 1px solid var(--line); border-radius: 9px; cursor: pointer; color: var(--muted);
   background: var(--surface);
 }
