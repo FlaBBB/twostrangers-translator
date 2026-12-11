@@ -103,6 +103,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 
 async function translateInto(
   bubble: HTMLElement,
+  row: HTMLElement,
   text: string,
   lang: string,
   pair: Pair,
@@ -132,8 +133,12 @@ async function translateInto(
     caption.setText(
       unavailable ? "no language pack for this pair" : "language pack not downloaded",
       "error",
-      `${pair.from} → ${pair.to}. Download it in Settings first.`,
-      { label: "Open Settings", onClick: openSettings },
+      unavailable
+        ? `${pair.from} → ${pair.to} has no released Bergamot model.`
+        : `${pair.from} → ${pair.to}. Download both directions in place.`,
+      unavailable
+        ? { label: "Open Settings", onClick: openSettings }
+        : { label: "Download", onClick: () => void downloadForCaption(row, caption, pair) },
     );
     return;
   }
@@ -159,6 +164,33 @@ async function translateInto(
       );
     } else {
       caption.setText("translation failed", "error", "The local engine could not translate this message");
+    }
+  }
+}
+
+async function downloadForCaption(
+  row: HTMLElement,
+  caption: ReturnType<typeof createCaption>,
+  pair: Pair,
+) {
+  if (!caption.host.isConnected) return;
+  caption.setText("downloading…", "loading");
+  try {
+    await engine.prepare(pair, (progress) => {
+      if (caption.host.isConnected) {
+        caption.setText(`downloading… ${Math.round(progress * 100)}%`, "loading");
+      }
+    });
+    if (!caption.host.isConnected) return;
+    row.removeAttribute(MARK);
+    caption.host.remove();
+    await handleMessage(row, true);
+  } catch {
+    if (caption.host.isConnected) {
+      caption.setText("download failed", "error", "Try again or open Settings", {
+        label: "Open Settings",
+        onClick: openSettings,
+      });
     }
   }
 }
@@ -205,7 +237,7 @@ async function handleMessage(row: HTMLElement, force = false) {
   const pair = pairFor(lang!, settings.target);
   if (!pair) return;
   row.setAttribute(MARK, "translated");
-  await translateInto(bubble, text, lang!, pair, force, session.country);
+  await translateInto(bubble, row, text, lang!, pair, force, session.country);
 }
 
 function handleSystemNote(node: HTMLElement) {
@@ -293,6 +325,16 @@ async function refreshReadiness() {
 }
 
 chrome.storage.onChanged.addListener((changes) => {
+  const settingsChanged = ["target", "autoTranslate", "engine", "showToolbar", "onboarded"].some(
+    (key) => key in changes,
+  );
+  if (!settingsChanged) {
+    if (changes.tsDownloadedState) {
+      cache.clear();
+      void refreshReadiness();
+    }
+    return;
+  }
   void loadSettings().then(async (next) => {
     const engineChanged = next.engine !== settings.engine;
     settings = next;

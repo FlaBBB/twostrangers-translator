@@ -17,14 +17,14 @@ Chrome 151 stable ignores `--load-extension`, so extension-loading tests use Pla
 
 | Suite | Command | Result |
 |---|---|---|
-| Unit | `bun run test` | **78 passed** |
-| Browser E2E | `bun run test:e2e` | **71 passed** |
+| Unit | `bun run test` | **79 passed** |
+| Browser E2E | `bun run test:e2e` | **74 passed** |
 | Live smoke | `bun run test:live` | **6 passed** |
 
 ### Unit coverage
 
 - `gate`: country matching, case folding, unknown country, `always` / `only` / `except`, empty lists, override in both directions, same-language vs unsupported ordering, zh variants.
-- `languages`: 39 entries; country expansion; `baseLang`/`sameLang`/`replyTargetFor`; every tag has a unique FLORES-200 code; `floresCode` exact values (`zh-Hant → zho_Hant`, `no → nob_Latn`); Bergamot directions (`ja→en`, `en→ja`, pivoted `ja→id = ja-en, en-id`, `zh-Hant→ja = zh_hant-en, en-ja`).
+- `languages`: 39 entries; country expansion; `baseLang`/`sameLang`/`replyTargetFor`; every tag has a unique FLORES-200 code; `floresCode` exact values (`zh-Hant → zho_Hant`, `no → nob_Latn`); Bergamot directions (`ja→en`, `en→ja`, pivoted `ja→id = ja-en, en-id`, `zh-Hant→ja = zh_hant-en, en-ja`); two-way unions (`ja↔en = ja-en, en-ja`; pivoted `ja↔id = ja-en, en-id, id-en, en-ja`).
 - `detector`: Spanish, English and French phrases via ELD; Japanese, Russian and Arabic via script; short noise (`ok`, `haha`) returns null; Nepali stays out of the subset.
 - `readiness`: storage sanitization, target readiness with direct and pivoted packs, `zh-Hant` mapping, Transformers.js model flag, byte formatting.
 - `settings`: v3 → v4 migration defaults to Bergamot, invalid engine sanitizes to Bergamot, Transformers.js round-trips, version stays 4.
@@ -38,7 +38,7 @@ Chrome 151 stable ignores `--load-extension`, so extension-loading tests use Pla
 1. `/chat` redirects to the age gate without `ts_age_ok`; the landing CTA sets it and reaches the chat.
 1b. The toolbar mounts outside a chat, shows `No chat`, and its state button is disabled; it enables once the chat mounts.
 2. Toolbar injects; setup is hidden once onboarded; it states the current mode.
-2b. **Mandatory pre-download gate:** with a downloadable engine and no packs, the toolbar says `Download packs`; a Japanese message gets a red `language pack not downloaded` caption; the caption's **Open Settings** action opens the options page.
+2b. **Mandatory pre-download gate:** with a downloadable engine and no packs, the toolbar says `Download packs`; a Japanese message gets a `language pack not downloaded` caption with an in-place **Download** action that downloads and then translates the message; the translation bar offers **Download pack** / **Open Settings** and translates the pair in place after downloading.
 3. Japanese message → caption, country badge, original untouched.
 4. Same-language and emoji-only messages get no caption.
 5. URLs survive translation; captions carry `dir="auto"`; captions are not selectable.
@@ -50,7 +50,7 @@ Chrome 151 stable ignores `--load-extension`, so extension-loading tests use Pla
 11. The toolbar drags and remembers its position (`ts:toolbar.pos`).
 11b. The toolbar collapses to the app icon, the icon loads from the extension, it stays collapsed after a reload, and expands again.
 11c. The settings switch hides the toolbar live and restores it.
-12. Options: both engine cards; warning before any download; WebGPU requirement copy and live badge; packs listed as not downloaded; one bulk **Download N packs** flips the banner to `Ready`; **Test translation** runs locally; switching to Transformers.js shows the model warning and a fake model download flips it to `Ready` with a device badge; switching back restores Bergamot. Changing the caption rules to Only Japan narrows the pack list to one language, Clear cache removes the packs and the language becomes missing again, and unavailable directions do not block the batch. Country picker still opens upward, filters while typing, adds a language's countries as tags, removes tags with ×, and adds a single country.
+12. Options: both engine cards; warning before any download; WebGPU requirement copy and live badge; packs listed as not downloaded; one bulk **Download N packs** (both directions) flips the banner to `Ready`; **Test translation** runs locally; switching to Transformers.js shows the model warning and a fake model download flips it to `Ready` with a device badge; switching back restores Bergamot. Changing the caption rules to Only Japan narrows the pack list to one language and two packs; Clear cache makes both directions missing again; unavailable directions do not block the batch. Country picker still opens upward, filters while typing, adds a language's countries as tags, removes tags with ×, and adds a single country.
 13. No console or page errors across the run.
 
 ## Manual real-engine validation
@@ -64,7 +64,7 @@ Beyond the fake-engine suites, the real Bergamot path was exercised in Playwrigh
 | WASM worker init + model load in offscreen | succeeded under MV3 CSP with `wasm-unsafe-eval` |
 | `ts:engine:translate` ja→en for `こんにちは` | `hello` |
 | Full chat caption path, no fakes (`?real=1` replica) | toolbar `Auto`, caption `hello`, original untouched |
-| Real batch containing an unavailable direction (Japan + Croatia) | Croatian shown as `Unavailable`; scope required only `ja-en`; **Download 1 pack** → `1/1 pack`, `Translations ready`, no error toast, **Clear cache** visible |
+| Real batch containing an unavailable direction (Japan + Croatia) | Croatian shown as `One-way`; scope required `ja-en`, `en-ja`, `en-hr`; **Download 3 packs** → `3/3 packs`, `Translations ready`, no error toast, **Clear cache** visible |
 
 Two issues were found and fixed during this validation:
 

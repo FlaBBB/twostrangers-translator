@@ -1,11 +1,11 @@
 import { makeDraggable } from "./drag";
-import type { Engine } from "./engine";
+import type { EngineManager } from "./engine";
 import { TARGETS } from "./languages";
 
 export type BarDefaults = { from: string; to: string };
 
 export type BarOptions = {
-  engine: Engine;
+  engine: EngineManager;
   getDefaults(): BarDefaults;
   onInsert(text: string): void;
   onVisibility?(open: boolean): void;
@@ -102,13 +102,16 @@ textarea { margin-top: 10px; min-height: 68px; resize: vertical; }
   white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px;
 }
 .warn {
-  display: flex; align-items: center; gap: 10px;
-  margin-top: 10px; padding: 9px 10px; border-radius: 9px;
-  border: 1px solid rgba(180, 35, 24, 0.35); background: #fff6f5;
-  color: var(--danger); font-size: 12.5px;
+  margin-top: 10px; padding: 10px;
+  border: 1px solid rgba(180, 120, 20, 0.4); background: #fff8ec;
+  border-radius: 9px; color: #7a4b00; font-size: 12.5px;
 }
+[hidden] { display: none !important; }
 .warn[hidden] { display: none !important; }
-.warn span { flex: 1; min-width: 0; }
+.warn-text { margin: 0; }
+.warn-actions { display: flex; gap: 8px; margin-top: 8px; }
+.warn .primary { flex: 0 0 auto; height: 30px; padding: 0 14px; font-size: 12px; }
+.warn .ghost { height: 30px; padding: 0 12px; font-size: 12px; }
 .result.empty { color: var(--muted); }
 .result.error { color: var(--danger); border-color: rgba(180, 35, 24, 0.35); background: #fff6f5; }
 .result-actions { display: flex; gap: 8px; margin-top: 8px; }
@@ -189,12 +192,20 @@ export function createBar(options: BarOptions) {
   packWarn.className = "warn";
   packWarn.hidden = true;
   packWarn.setAttribute("role", "status");
-  const packText = document.createElement("span");
+  const packText = document.createElement("p");
+  packText.className = "warn-text";
+  const packActions = document.createElement("div");
+  packActions.className = "warn-actions";
+  const packDownload = document.createElement("button");
+  packDownload.className = "primary";
+  packDownload.type = "button";
+  packDownload.textContent = "Download";
   const packSettings = document.createElement("button");
   packSettings.className = "ghost";
   packSettings.type = "button";
   packSettings.textContent = "Open Settings";
-  packWarn.append(packText, packSettings);
+  packActions.append(packDownload, packSettings);
+  packWarn.append(packText, packActions);
 
   const result = document.createElement("div");
   result.className = "result empty";
@@ -245,9 +256,14 @@ export function createBar(options: BarOptions) {
 
   const isValid = (code: string) => TARGETS.some((entry) => entry.code === code);
 
-  function setPackWarning(message: string | null) {
+  let pendingPair: { from: string; to: string } | null = null;
+
+  function setPackWarning(message: string | null, downloadable = false) {
     packWarn.hidden = !message;
     packText.textContent = message ?? "";
+    packDownload.hidden = !downloadable;
+    packDownload.disabled = false;
+    packSettings.disabled = false;
   }
 
   function applyDefaults(force = false) {
@@ -264,6 +280,7 @@ export function createBar(options: BarOptions) {
 
   function setResult(value: string, state: "empty" | "done" | "error") {
     lastResult = state === "done" ? value : "";
+    result.hidden = false;
     result.textContent = value;
     result.className = `result ${state === "done" ? "" : state}`;
     resultActions.hidden = state !== "done";
@@ -294,19 +311,24 @@ export function createBar(options: BarOptions) {
       const pair = { from: source, to: target };
       const availability = await options.engine.availability(pair);
       if (availability !== "available") {
-        setResult(
-          availability === "unavailable"
-            ? "No language pack exists for this pair."
-            : "Translation is off until the pack is downloaded.",
-          "error",
-        );
-        setPackWarning(
-          availability === "unavailable"
-            ? `There is no released model for ${source} → ${target}.`
-            : `Language pack not downloaded for ${source} → ${target}. Download it in Settings first.`,
-        );
+        pendingPair = pair;
+        result.hidden = true;
+        resultActions.hidden = true;
+        const isModel = options.engine.kind === "transformers";
+        if (availability === "unavailable") {
+          setPackWarning(
+            `No released ${isModel ? "model" : "pack"} for ${source} → ${target}. Swap the languages or choose another pair.`,
+          );
+        } else {
+          packDownload.textContent = isModel ? "Download model" : "Download pack";
+          setPackWarning(
+            `${isModel ? "The NLLB model isn't" : "The language pack isn't"} downloaded for ${source} → ${target}.`,
+            true,
+          );
+        }
         return;
       }
+      pendingPair = null;
       setPackWarning(null);
 
       const translated = await withTimeout(
@@ -317,8 +339,9 @@ export function createBar(options: BarOptions) {
       setResult(translated, "done");
     } catch (error) {
       if (String(error).includes("not downloaded")) {
-        setPackWarning("This language pack is not downloaded. Download it in Settings first.");
-        setResult("Translation is off until the pack is downloaded.", "error");
+        result.hidden = true;
+        setPackWarning("The language pack isn't downloaded for this pair.", true);
+        packDownload.textContent = "Download pack";
       } else {
         setResult("Couldn't translate this pair. Try another language.", "error");
       }
@@ -353,13 +376,46 @@ export function createBar(options: BarOptions) {
     toSelect.value = from === "auto" ? toSelect.value : from;
     persistLangs();
   });
-  fromSelect.addEventListener("change", persistLangs);
-  toSelect.addEventListener("change", persistLangs);
+  fromSelect.addEventListener("change", () => {
+    pendingPair = null;
+    setPackWarning(null);
+    result.hidden = false;
+    persistLangs();
+  });
+  toSelect.addEventListener("change", () => {
+    pendingPair = null;
+    setPackWarning(null);
+    result.hidden = false;
+    persistLangs();
+  });
   text.addEventListener("keydown", (event) => {
     if ((event.metaKey || event.ctrlKey) && event.key === "Enter") void run();
   });
   go.addEventListener("click", () => void run());
   packSettings.addEventListener("click", () => options.onOpenSettings?.());
+  packDownload.addEventListener("click", async () => {
+    if (!pendingPair) return;
+    const pair = pendingPair;
+    packDownload.disabled = true;
+    packSettings.disabled = true;
+    packText.textContent = "Downloading… 0%";
+    try {
+      await withTimeout(
+        options.engine.prepare(pair, (progress) => {
+          packText.textContent = `Downloading… ${Math.round(progress * 100)}%`;
+        }),
+        900_000,
+        "download",
+      );
+      pendingPair = null;
+      setPackWarning(null);
+      await run();
+    } catch {
+      packDownload.disabled = false;
+      packSettings.disabled = false;
+      packText.textContent = "Download failed. Check your connection or open Settings.";
+    }
+  });
   copy.addEventListener("click", () => {
     if (lastResult) void navigator.clipboard.writeText(lastResult);
     copy.textContent = "Copied";

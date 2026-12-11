@@ -2,7 +2,7 @@ import { createEngine } from "./engine";
 import {
   LANGUAGES,
   TARGETS,
-  bergamotDirectionsFor,
+  bergamotBothDirectionsFor,
   countriesForLanguage,
   countryName,
   flagOf,
@@ -344,7 +344,11 @@ function scopedLanguages(): string[] {
 }
 
 function dirsForLanguage(lang: string): string[] {
-  return bergamotDirectionsFor({ from: lang, to: settings.target });
+  return bergamotBothDirectionsFor({ from: lang, to: settings.target });
+}
+
+function isSupportedDir(dir: string): boolean {
+  return supportedDirs.length === 0 || supportedDirs.includes(dir);
 }
 
 function scopeState() {
@@ -352,10 +356,10 @@ function scopeState() {
   const required = new Set<string>();
   let available = 0;
   for (const lang of scope) {
-    const dirs = dirsForLanguage(lang);
-    if (!isSupported(dirs)) continue;
+    const supported = dirsForLanguage(lang).filter(isSupportedDir);
+    if (supported.length === 0) continue;
     available += 1;
-    for (const dir of dirs) required.add(dir);
+    for (const dir of supported) required.add(dir);
   }
   const requiredDirs = [...required];
   const missing = requiredDirs.filter((dir) => !downloaded.bergamot.dirs.includes(dir));
@@ -366,10 +370,6 @@ function scopeState() {
     available,
     ready: available > 0 && missing.length === 0,
   };
-}
-
-function isSupported(dirs: string[]): boolean {
-  return supportedDirs.length === 0 || dirs.every((dir) => supportedDirs.includes(dir));
 }
 
 function setProgress(element: HTMLElement, value: number) {
@@ -481,13 +481,22 @@ function renderPacks() {
       const meta = LANGUAGES[lang];
       if (!meta) continue;
       const dirs = dirsForLanguage(lang);
-      const installed = dirs.length > 0 && dirs.every((dir) => downloaded.bergamot.dirs.includes(dir));
-      const supported = isSupported(dirs);
-      const bytes = dirs.reduce((sum, dir) => sum + (packBytes[dir] ?? 0), 0);
+      const supported = dirs.filter(isSupportedDir);
+      const installed = supported.length > 0 && supported.every((dir) => downloaded.bergamot.dirs.includes(dir));
+      const partial = supported.length > 0 && supported.length < dirs.length;
+      const bytes = supported.reduce((sum, dir) => sum + (packBytes[dir] ?? 0), 0);
       const chip = document.createElement("div");
-      chip.className = `pack-chip${installed ? " ready" : supported ? "" : " bad"}`;
+      chip.className = `pack-chip${
+        supported.length === 0 ? " bad" : partial ? " partial" : installed ? " ready" : ""
+      }`;
       chip.title = `${meta.native} · ${dirs.join(", ")} · ${
-        installed ? "Ready" : supported ? "Not downloaded" : "Not available"
+        supported.length === 0
+          ? "Not available"
+          : partial
+            ? "One-way only"
+            : installed
+              ? "Ready"
+              : "Not downloaded"
       }`;
       const dot = document.createElement("span");
       dot.className = "pack-dot";
@@ -497,7 +506,16 @@ function renderPacks() {
       name.textContent = meta.en;
       const tail = document.createElement("span");
       tail.className = "pack-tail";
-      tail.textContent = installed ? (bytes > 0 ? formatBytes(bytes) : "Ready") : supported ? "" : "Unavailable";
+      tail.textContent =
+        supported.length === 0
+          ? "Unavailable"
+          : partial
+            ? "One-way"
+            : installed
+              ? bytes > 0
+                ? formatBytes(bytes)
+                : "Ready"
+              : "";
       chip.append(dot, name, tail);
       grid.append(chip);
     }

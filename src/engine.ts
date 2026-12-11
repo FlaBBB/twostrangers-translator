@@ -1,4 +1,4 @@
-import { bergamotDirectionsFor } from "./languages";
+import { bergamotBothDirectionsFor, bergamotDirectionsFor } from "./languages";
 import { EMPTY_DOWNLOADED, parseDownloadedState, type DownloadedState } from "./readiness";
 import type { EngineKind } from "./settings";
 
@@ -161,7 +161,7 @@ export class OffscreenEngine implements EngineManager {
       await this.downloadModel(onProgress);
       return;
     }
-    await this.downloadDirs(bergamotDirectionsFor(pair), onProgress);
+    await this.downloadDirs(bergamotBothDirectionsFor(pair), onProgress);
   }
 
   async translate(pair: Pair, text: string): Promise<string> {
@@ -308,7 +308,8 @@ export class FakeEngine implements EngineManager {
   }
 
   async prepare(pair: Pair, onProgress?: (p: number) => void): Promise<void> {
-    await this.downloadDirs(this.dirsFor(pair), onProgress);
+    const dirs = this.kind === "transformers" ? ["model"] : bergamotBothDirectionsFor(pair);
+    await this.downloadDirs(dirs, onProgress);
   }
 
   async translate(pair: Pair, text: string): Promise<string> {

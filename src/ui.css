@@ -358,6 +358,15 @@ button.compact { min-height: 32px; padding: 0 12px; font-size: 12.5px; }
 }
 .pack-chip.ready .pack-dot { background: var(--accent); }
 .pack-chip.ready .pack-tail { color: var(--accent); }
+.pack-chip.partial {
+  border-color: color-mix(in srgb, #c77d18 35%, var(--line));
+  background: color-mix(in srgb, #f59e0b 7%, var(--surface));
+}
+.pack-chip.partial .pack-dot { background: #c77d18; }
+.pack-chip.partial .pack-tail { color: #b45309; }
+@media (prefers-color-scheme: dark) {
+  .pack-chip.partial .pack-tail { color: #f0b46a; }
+}
 .pack-chip.bad .pack-dot { background: var(--danger); }
 .pack-chip.bad .pack-tail { color: var(--danger); }
 .pack-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

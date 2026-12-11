@@ -183,3 +183,13 @@ const FLORES: Record<string, string> = {
 export function floresCode(tag: string): string | null {
   return FLORES[tag] ?? FLORES[baseLang(tag)] ?? null;
 }
+
+/** Both directions for a pair, so a manual translator works either way offline. */
+export function bergamotBothDirectionsFor(pair: { from: string; to: string }): string[] {
+  return [
+    ...new Set([
+      ...bergamotDirectionsFor(pair),
+      ...bergamotDirectionsFor({ from: pair.to, to: pair.from }),
+    ]),
+  ];
+}

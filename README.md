@@ -25,7 +25,7 @@ Nothing downloads during a chat. The first run is:
 
 1. Open settings.
 2. Pick an engine.
-3. Choose which messages to translate — everything, only some countries, or all except some — then download every pack those rules allow in one click. Directions Bergamot has no release for are shown as unavailable and skipped.
+3. Choose which messages to translate — everything, only some countries, or all except some — then download both directions for every language those rules allow in one click. Directions Bergamot has no release for are shown as unavailable and skipped.
 
 Until that download exists:
 
@@ -65,7 +65,7 @@ The extension is not published to the Chrome Web Store.
 |---|---|
 | Toolbar (page, draggable) | Mounts on every page of the site. `Auto` / `On` / `Off` for this chat, open the translation bar, open settings. When packs are missing it reads **Download packs** and points at settings. Collapse it with the chevron; collapsed it shows the app icon, and both position and state are remembered. |
 | Translation bar | Your language → theirs, swap, translate, copy, insert into the composer. If the pair's pack is not downloaded it explains that and links to settings instead of starting a download. |
-| Options (icon click) | Engine choice, readiness line, caption rules that scope the packs, one-click download of every allowed pack with progress, Clear cache, Transformers.js model manager with WebGPU badge, target language, country picker, toolbar switch. |
+| Options (icon click) | Engine choice, readiness line, caption rules that scope the packs, one-click download of both directions for every allowed pack, with progress, Clear cache, Transformers.js model manager with WebGPU badge, target language, country picker, toolbar switch. |
 | Caption | `JP Hello there` — the badge shows why it translated (country, or `•` forced). Missing packs render a red notice plus **Open Settings**. |
 
 ## How it works
@@ -98,7 +98,7 @@ flowchart LR
 
 ### Bergamot
 
-Mozilla's [translation model registry](https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/db/models.json) is the source of truth. Each direction picks the release entry preferring `base-memory` → `base` → `tiny`. Files (model, shortlist, vocab) are downloaded as `.gz`, decompressed with `DecompressionStream`, hash-checked, and stored decompressed in Cache Storage (`ts-bergamot-v1`). The WASM worker is shipped in `dist/bergamot/` and loaded from the extension URL. The download set is derived from the caption rules; directions without a release are listed as unavailable and skipped so they never block the rest of the batch.
+Mozilla's [translation model registry](https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/db/models.json) is the source of truth. Each direction picks the release entry preferring `base-memory` → `base` → `tiny`. Files (model, shortlist, vocab) are downloaded as `.gz`, decompressed with `DecompressionStream`, hash-checked, and stored decompressed in Cache Storage (`ts-bergamot-v1`). The WASM worker is shipped in `dist/bergamot/` and loaded from the extension URL. The download set is both directions for every language the caption rules allow; directions without a release are listed as one-way or unavailable, and skipped so they never block the rest of the batch.
 
 Pairs without English pivot through it (`ja → en → id`) and therefore need two packs. Traditional Chinese maps to Bergamot's `zh_hant`.
 
@@ -123,7 +123,7 @@ bun run test:live   # live site smoke test
 bun run test:all    # all three
 ```
 
-Current status: **78 unit, 71 browser, 6 live — all passing.** Details in [TEST-REPORT.md](TEST-REPORT.md).
+Current status: **79 unit, 74 browser, 6 live — all passing.** Details in [TEST-REPORT.md](TEST-REPORT.md).
 
 The E2E suite loads the real extension into Chromium and drives a local replica of the site (`test/site/`). A page-local `ts:fake` flag swaps in a deterministic engine, including "downloadable / not downloaded" modes for the gate. Run the replica by hand:
 

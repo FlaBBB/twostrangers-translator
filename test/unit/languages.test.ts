@@ -3,6 +3,7 @@ import {
   LANGUAGES,
   SUPPORTED,
   baseLang,
+  bergamotBothDirectionsFor,
   bergamotDirectionsFor,
   bergamotTag,
   countryName,
@@ -111,5 +112,18 @@ describe("Bergamot directions", () => {
 
   test("identical languages need nothing", () => {
     expect(bergamotDirectionsFor({ from: "en", to: "en" })).toEqual([]);
+  });
+});
+
+
+describe("Bergamot two-way packs", () => {
+  test("a pair downloads both directions", () => {
+    expect(bergamotBothDirectionsFor({ from: "ja", to: "en" })).toEqual(["ja-en", "en-ja"]);
+    expect(bergamotBothDirectionsFor({ from: "ja", to: "id" })).toEqual([
+      "ja-en",
+      "en-id",
+      "id-en",
+      "en-ja",
+    ]);
   });
 });

@@ -112,31 +112,40 @@ try {
   await settingsPage.close();
 
   // 2b. Mandatory pre-download gate on the chat page.
-  console.error("gate: open page");
   const gateChat = await context.newPage();
   await gateChat.goto(`${ORIGIN}/chat?gated=1`, { waitUntil: "domcontentloaded" });
   await gateChat.locator(".ts-toolbar").waitFor();
-  console.error("gate: toolbar");
   await gateChat.locator(".ts-toolbar .label", { hasText: "Download packs" }).waitFor();
-  console.error("gate: label ok");
   check("toolbar warns when packs are missing", true);
   await gateChat.evaluate(() => ts.connect("JP", "Japan"));
   await gateChat.evaluate(() => ts.them("こんにちは"));
   await gateChat
     .locator(".msg.them .ts-caption-host .text", { hasText: /not downloaded/i })
     .waitFor();
-  console.error("gate: caption ok");
   check("caption explains the missing pack", true);
-  console.error("gate: clicking action");
-  const [gateSettings] = await Promise.all([
-    context.waitForEvent("page"),
-    gateChat.locator(".ts-caption-host .action").click(),
-  ]);
-  await gateSettings.waitForLoadState("domcontentloaded");
-  check("caption opens settings", gateSettings.url().includes("options.html"), gateSettings.url());
-  await gateSettings.close();
-  console.error("gate: done");
+  const captionAction = gateChat.locator(".ts-caption-host .action");
+  check("caption offers an in-place download", (await captionAction.textContent()) === "Download");
+  await captionAction.click();
+  await gateChat
+    .locator(".msg.them .ts-caption-host .text", { hasText: "Hello there" })
+    .waitFor({ timeout: 8000 });
+  check("caption downloads and translates in place", true);
+
+  await gateChat.locator('[aria-label="Open translation bar"]').click();
+  await gateChat.locator(".ts-bar .panel.open").waitFor();
+  await gateChat.locator('.ts-bar select[aria-label="Translate from"]').selectOption("fr");
+  await gateChat.locator('.ts-bar select[aria-label="Translate to"]').selectOption("en");
+  await gateChat.locator(".ts-bar textarea").fill("test");
+  await gateChat.locator(".ts-bar .actions .primary").click();
+  await gateChat.locator(".ts-bar .warn .primary").waitFor();
+  check("bar offers a direct download", true);
+  await gateChat.locator(".ts-bar .warn .primary").click();
+  await gateChat.waitForFunction(
+    () => document.querySelector(".ts-bar").shadowRoot.querySelector(".result").textContent === "[en] test",
+  );
+  check("bar downloads and translates in place", true);
   await gateChat.close();
+  await page.evaluate(() => localStorage.removeItem("ts:bar.langs"));
 
   // 3. A Japanese message gets a translated caption and a country badge.
   await page.evaluate(() => ts.connect("JP", "Japan"));
@@ -226,7 +235,7 @@ try {
   const toValue = await page.locator('.ts-bar select[aria-label="Translate to"]').inputValue();
   check("bar defaults to my language → theirs", fromValue === "en" && toValue === "ja", `${fromValue}→${toValue}`);
   await page.locator(".ts-bar textarea").fill("Hello");
-  await page.locator(".ts-bar .primary").click();
+  await page.locator(".ts-bar .actions .primary").click();
   await page.waitForFunction(() => document.querySelector(".ts-bar").shadowRoot.querySelector(".result").textContent === "[ja] Hello");
   check(
     "bar translates",
@@ -362,11 +371,11 @@ try {
   options.once("dialog", (dialog) => dialog.accept());
   await options.locator("#clearCache").click();
   await options.waitForFunction(() =>
-    /^0\/1 pack/.test(document.querySelector("#packCount")?.textContent ?? ""),
+    /^0\/2 packs/.test(document.querySelector("#packCount")?.textContent ?? ""),
   );
   check(
-    "clearing packs marks the allowed language missing",
-    /^Download 1 pack/.test((await options.locator("#downloadMissing").textContent()) ?? ""),
+    "clearing packs marks both directions missing",
+    /^Download 2 packs/.test((await options.locator("#downloadMissing").textContent()) ?? ""),
   );
 
   await options.locator('input[name=mode][value="only"]').check();
