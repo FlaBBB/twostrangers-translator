@@ -1,9 +1,15 @@
-import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 
 const out = "dist";
 const dev = process.env.TS_DEV === "1";
-await rm(out, { recursive: true, force: true });
+// The folder stays in place: deleting it makes Chrome mark the loaded
+// extension as broken until the user reloads it manually.
 await mkdir(out, { recursive: true });
+for (const file of await readdir(out)) {
+  if (/\.(js|html|css|json)$/.test(file) || file === "icons") {
+    await rm(`${out}/${file}`, { recursive: true, force: true });
+  }
+}
 
 const result = await Bun.build({
   entrypoints: ["src/content.ts", "src/background.ts", "src/options.ts"],

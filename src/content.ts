@@ -7,7 +7,7 @@ import { decide } from "./gate";
 import { LANGUAGES, baseLang, replyTargetFor } from "./languages";
 import { hasLetters, mask, unmask } from "./mask";
 import { countryFromText, createSession, isMatchNote, isPeerLeftNote, type Session } from "./session";
-import { loadSettings, type Settings } from "./settings";
+import { DEFAULTS, loadSettings, type Settings } from "./settings";
 import { createToolbar } from "./toolbar";
 
 const MARK = "data-ts-done";
@@ -259,7 +259,14 @@ function watchForChat() {
 }
 
 async function init() {
-  settings = await loadSettings();
+  try {
+    settings = await loadSettings();
+  } catch {
+    settings = DEFAULTS;
+  }
+  void chrome.storage.local
+    .set({ tsLastSeen: { host: location.host, at: Date.now() } })
+    .catch(() => undefined);
 
   document.body.append(bar.host);
   syncToolbar();

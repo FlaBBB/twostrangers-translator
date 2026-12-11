@@ -79,7 +79,7 @@ bun run test:live   # live site smoke test
 bun run test:all    # all three
 ```
 
-Current status: **48 unit, 46 browser, 7 live — all passing.** Details in [TEST-REPORT.md](TEST-REPORT.md).
+Current status: **48 unit, 48 browser, 7 live — all passing.** Details in [TEST-REPORT.md](TEST-REPORT.md).
 
 The E2E suite loads the real extension into Chromium and drives a local replica of the site (`test/site/`), with a deterministic engine enabled by a page-local flag. Run the replica by hand:
 
@@ -124,6 +124,13 @@ scripts/         screenshot generator
 - Chat text from strangers is untrusted; everything is rendered with `textContent`.
 - The site is under active development; selector drift is handled with a canary and a visible error state, not silently.
 - The first use of a language pair needs a user gesture to download the pack.
+
+## Toolbar missing?
+
+1. `chrome://extensions` → the card is **enabled**; click **Reload** after every build (the build no longer deletes `dist/`, so Chrome keeps it loaded).
+2. Details → **Site access** → "On all sites".
+3. Refresh the tab: Chrome injects content scripts only into pages loaded after the extension reloaded.
+4. Settings (extension icon) shows a line at the bottom: *"Toolbar active on twostrangers.pages.dev · just now"*. If it says "not seen yet", the script never ran in any tab.
 
 Not affiliated with TwoStrangers.
 

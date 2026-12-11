@@ -192,6 +192,12 @@ function renderList() {
 
 function openList() {
   listOpen = true;
+  const rect = rulePicker.getBoundingClientRect();
+  const above = rect.top - 16;
+  const below = window.innerHeight - rect.bottom - 16;
+  const up = above >= 180;
+  ruleList.classList.toggle("up", up);
+  ruleList.style.maxHeight = `${Math.max(140, Math.min(320, up ? above : below))}px`;
   ruleList.hidden = false;
   ruleInput.setAttribute("aria-expanded", "true");
   renderList();
@@ -273,8 +279,32 @@ function render() {
   renderNote();
 }
 
+function relative(at: number): string {
+  const seconds = Math.max(0, Math.round((Date.now() - at) / 1000));
+  if (seconds < 45) return "just now";
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  return `${hours} h ago`;
+}
+
+async function renderInjection() {
+  const status = byId<HTMLParagraphElement>("injection");
+  const stored = (await chrome.storage.local.get("tsLastSeen")) as {
+    tsLastSeen?: { host?: string; at?: number };
+  };
+  const seen = stored.tsLastSeen;
+  if (seen?.host && seen.at) {
+    status.textContent = `Toolbar active on ${seen.host} · ${relative(seen.at)}.`;
+    return;
+  }
+  status.textContent =
+    "Toolbar not seen yet — after installing, refresh the site tab (Chrome only injects into pages loaded after the reload).";
+}
+
 async function init() {
   settings = await loadSettings();
+  void renderInjection();
   fillTarget();
 
   welcome.classList.toggle(

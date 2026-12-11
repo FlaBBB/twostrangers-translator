@@ -232,6 +232,18 @@ try {
   check("options has no manual translator", (await options.locator("#manualText").count()) === 0);
   await options.locator("#ruleInput").click();
   check("the field opens the list", await options.locator("#ruleList").isVisible());
+  const placement = await options.locator("#ruleInput").evaluate((input) => {
+    const list = document.getElementById("ruleList");
+    if (!list) return { up: false, above: false, wanted: false };
+    const field = input.getBoundingClientRect();
+    const panel = list.getBoundingClientRect();
+    return {
+      up: list.classList.contains("up"),
+      above: panel.bottom <= field.top + 2,
+      wanted: field.top - 16 >= 180,
+    };
+  });
+  check("list opens upward", placement.up === placement.wanted && (!placement.up || placement.above));
   await options.locator("#ruleInput").fill("English");
   await options.locator('.combo-opt', { hasText: "English" }).first().click();
   const afterLanguage = await options.locator(".tag").count();
@@ -256,6 +268,8 @@ try {
   await page.locator(".ts-toolbar").waitFor({ timeout: 4000 });
   check("settings restores the toolbar", (await page.locator(".ts-toolbar").count()) === 1);
 
+  const injection = await options.locator("#injection").textContent();
+  check("options reports where the toolbar is active", !/not seen yet/i.test(injection ?? ""), injection ?? "");
   check("options has no errors", uiErrors.length === 0, uiErrors.join(" | "));
 
   check("no console errors", errors.length === 0, errors.join(" | "));

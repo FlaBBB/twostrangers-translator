@@ -172,6 +172,7 @@ button.quiet:hover { color: var(--ink); background: var(--surface-2); }
 }
 .combo-opt { padding: 7px 10px; border-radius: 7px; font-size: 13px; cursor: pointer; }
 .combo-opt:hover, .combo-opt[aria-selected="true"] { background: var(--accent-wash); }
+.combo-list.up { top: auto; bottom: calc(100% + 6px); }
 .combo-empty { padding: 12px 10px; color: var(--muted); font-size: 12.5px; }
 .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 .tag {
