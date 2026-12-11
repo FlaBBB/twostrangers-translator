@@ -111,7 +111,7 @@
                 <strong>Transformers.js</strong>
                 <span class="pill good">Recommended · Best quality</span>
               </div>
-              <p class="sub">One universal model (~900 MB). Runs on CPU; WebGPU makes it faster.</p>
+              <p class="sub">NLLB-200: 600M default or 1.3B higher quality. Runs on CPU; WebGPU makes it faster.</p>
               <p id="gpuBadge" class="engine-note">Checking WebGPU…</p>
             </div>
           </label>
@@ -151,9 +151,32 @@
                 <h3>Model</h3>
                 <span id="tfDevice" class="pill mono" hidden>Device: checking…</span>
               </div>
-              <p class="sub">NLLB-200 distilled 600M · quantized ONNX. One download, every language.</p>
+              <p id="tfModelSub" class="sub">NLLB-200 distilled 600M · quantized ONNX. The default; fastest.</p>
             </div>
           </div>
+          <div class="engines model-choice" role="radiogroup" aria-label="NLLB model quality">
+            <label class="engine-row">
+              <input type="radio" name="tfModel" value="600m" />
+              <div class="engine-copy">
+                <div class="engine-title">
+                  <strong>Standard</strong>
+                  <span class="pill">Default</span>
+                </div>
+                <p class="sub">600M · about 900 MB · fastest, best on CPU-only machines.</p>
+              </div>
+            </label>
+            <label class="engine-row">
+              <input type="radio" name="tfModel" value="1.3b" />
+              <div class="engine-copy">
+                <div class="engine-title">
+                  <strong>Higher quality</strong>
+                  <span class="pill good">1.3B</span>
+                </div>
+                <p class="sub">1.3B · about 1.7 GB · better translations; best with WebGPU.</p>
+              </div>
+            </label>
+          </div>
+          <p id="tfModelNote" class="engine-note">Checking hardware…</p>
           <div class="model-actions">
             <button id="tfDownload" class="primary" type="button">Download model</button>
             <button id="tfDelete" class="ghost" type="button" hidden>Clear model cache</button>

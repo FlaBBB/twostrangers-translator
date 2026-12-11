@@ -4,6 +4,8 @@ import {
   formatBytes,
   isEngineReadyForTarget,
   parseDownloadedState,
+  parseTfModelStates,
+  stateForModel,
 } from "../../src/readiness";
 
 describe("download state", () => {
@@ -28,15 +30,27 @@ describe("download state", () => {
     ).toBe(true);
   });
 
-  test("Transformers.js needs its model flag", () => {
-    expect(isEngineReadyForTarget("transformers", "ja", EMPTY_DOWNLOADED)).toBe(false);
+  test("Transformers.js readiness follows the selected model", () => {
+    const models = parseTfModelStates({ "1.3b": { downloaded: true, device: "webgpu" } });
     expect(
       isEngineReadyForTarget(
         "transformers",
         "ja",
-        parseDownloadedState({ transformers: { downloaded: true } }),
+        { ...EMPTY_DOWNLOADED, transformers: stateForModel(models, "1.3b", { downloaded: false }) },
       ),
     ).toBe(true);
+    expect(
+      isEngineReadyForTarget(
+        "transformers",
+        "ja",
+        { ...EMPTY_DOWNLOADED, transformers: stateForModel(models, "600m", { downloaded: true }) },
+      ),
+    ).toBe(false);
+  });
+
+  test("legacy top-level state only describes 600M", () => {
+    expect(stateForModel({}, "600m", { downloaded: true })).toEqual({ downloaded: true });
+    expect(stateForModel({}, "1.3b", { downloaded: true })).toEqual({ downloaded: false });
   });
 
   test("byte formatting stays readable", () => {

@@ -9,7 +9,7 @@ import {
   langsForCountry,
 } from "./languages";
 import { formatBytes, isEngineReadyForTarget, type DownloadedState } from "./readiness";
-import { loadSettings, writeSettings, type EngineKind, type Settings } from "./settings";
+import { loadSettings, writeSettings, type EngineKind, type NllbModel, type Settings } from "./settings";
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -25,6 +25,7 @@ const clearAll = byId<HTMLButtonElement>("clearAll");
 const modeNote = byId<HTMLParagraphElement>("modeNote");
 const modeInputs = [...document.querySelectorAll<HTMLInputElement>("input[name=mode]")];
 const engineInputs = [...document.querySelectorAll<HTMLInputElement>("input[name=engine]")];
+const modelInputs = [...document.querySelectorAll<HTMLInputElement>("input[name=tfModel]")];
 
 const readiness = byId<HTMLElement>("readiness");
 const readinessTitle = byId<HTMLElement>("readinessTitle");
@@ -41,6 +42,8 @@ const packProgress = byId<HTMLElement>("packProgress");
 const bergamotPanel = byId<HTMLElement>("bergamotPanel");
 const runtimePanel = byId<HTMLElement>("runtimePanel");
 const gpuBadge = byId<HTMLElement>("gpuBadge");
+const tfModelSub = byId<HTMLElement>("tfModelSub");
+const tfModelNote = byId<HTMLElement>("tfModelNote");
 const tfDownload = byId<HTMLButtonElement>("tfDownload");
 const tfDelete = byId<HTMLButtonElement>("tfDelete");
 const tfDevice = byId<HTMLElement>("tfDevice");
@@ -322,6 +325,7 @@ function render() {
   renderTags();
   renderNote();
   for (const input of engineInputs) input.checked = input.value === settings.engine;
+  for (const input of modelInputs) input.checked = input.value === settings.model;
   bergamotPanel.classList.toggle("hide", settings.engine !== "bergamot");
   runtimePanel.classList.toggle("hide", settings.engine !== "transformers");
 }
@@ -422,6 +426,7 @@ async function downloadTfModel(): Promise<void> {
   if (busy) return;
   busy = true;
   tfDownload.disabled = true;
+  for (const input of modelInputs) input.disabled = true;
   tfStatus.classList.add("hide");
   showProgress(tfProgressWrap, tfProgress, 0);
   let failure = "";
@@ -434,6 +439,7 @@ async function downloadTfModel(): Promise<void> {
   } finally {
     busy = false;
     tfDownload.disabled = false;
+    for (const input of modelInputs) input.disabled = false;
   }
   await refreshDownloads();
   tfProgressWrap.classList.add("hide");
@@ -533,12 +539,25 @@ function renderPacks() {
 function renderTransformers() {
   const tf = downloaded.transformers;
   const device = tf.device ?? "wasm";
+  const high = settings.model === "1.3b";
   tfStatus.classList.add("hide");
   tfStatus.textContent = "";
   tfDownload.hidden = tf.downloaded;
   tfDelete.hidden = !tf.downloaded;
   tfDevice.hidden = !tf.downloaded;
   tfDevice.textContent = `Device: ${device === "webgpu" ? "WebGPU" : "CPU (WASM)"}`;
+  tfModelSub.textContent = high
+    ? "NLLB-200 distilled 1.3B · quantized ONNX. Better translations; larger download."
+    : "NLLB-200 distilled 600M · quantized ONNX. The default; fastest.";
+  tfDownload.textContent = high ? "Download 1.3B model" : "Download 600M model";
+  tfModelNote.textContent = gpu
+    ? high
+      ? "WebGPU available — this is the quality pick; more memory and a slower first load."
+      : "WebGPU available. Switch to 1.3B only if you want more quality; 600M stays faster."
+    : high
+      ? "No WebGPU — 1.3B works on CPU but is much slower. 600M is the safer default."
+      : "No WebGPU — 600M is the right default for this machine.";
+  tfModelNote.className = `engine-note${!gpu && high ? " warn" : ""}`;
   gpuBadge.textContent = gpu
     ? "WebGPU available."
     : "No WebGPU detected — CPU mode is active.";
@@ -564,7 +583,9 @@ async function renderReadiness() {
     readinessTitle.textContent = ready ? "Translations ready" : "Translation is off";
     readinessText.textContent = ready
       ? "Every supported language works offline."
-      : "Download the model below to start translating.";
+      : settings.model === "1.3b"
+        ? "Download the 1.3B model below to start translating."
+        : "Download the model below to start translating.";
     return;
   }
 
@@ -622,10 +643,32 @@ async function chooseEngine(kind: EngineKind) {
   await refreshDownloads();
 }
 
+async function chooseModel(model: NllbModel) {
+  if (busy) {
+    render();
+    return;
+  }
+  if (settings.model === model) return;
+  settings = { ...settings, model };
+  persist();
+  engine.setModel(model);
+  render();
+  await engine.unload();
+  await refreshDownloads();
+}
+
 function bindEngineInputs() {
   for (const input of engineInputs) {
     input.addEventListener("change", () => {
       if (input.checked) void chooseEngine(input.value as EngineKind);
+    });
+  }
+}
+
+function bindModelInputs() {
+  for (const input of modelInputs) {
+    input.addEventListener("change", () => {
+      if (input.checked) void chooseModel(input.value as NllbModel);
     });
   }
 }
@@ -796,6 +839,8 @@ async function init() {
   });
 
   bindEngineInputs();
+  bindModelInputs();
+  engine.setModel(settings.model);
   gpu = await engine.webgpu();
   render();
   renderTransformers();

@@ -14,6 +14,24 @@ const lateThreadHtml = fakePage(
   "",
   'setTimeout(() => { const shell = document.createElement("div"); shell.className = "chat-shell"; shell.innerHTML = \'<main class="thread"></main>\'; document.body.append(shell); }, 2000);',
 );
+const newChatHtml = fakePage(
+  `<div class="chat-page">
+    <header class="topbar"><div class="topbar__inner"><a class="brand" href="/">TwoStrangers</a></div></header>
+    <div class="bar"><div class="peer">Connected to a stranger in 🇵🇾 Paraguay! Say hi!</div></div>
+    <main class="chat">
+      <div class="messages" aria-live="polite">
+        <div class="msg msg--them">こんにちは</div>
+        <div class="msg msg--me">hello</div>
+      </div>
+    </main>
+    <form class="composer">
+      <div class="composer__inner">
+        <input class="composer__input" placeholder="Say something…" aria-label="Your message" />
+        <button class="composer__send" type="submit">Send</button>
+      </div>
+    </form>
+  </div>`,
+);
 const results = [];
 const check = (name, ok, extra = "") => results.push({ name, ok: Boolean(ok), extra });
 
@@ -37,9 +55,11 @@ await context.route(`${ORIGIN}/**`, (route) => {
       ? classThreadHtml
       : path === "/late-thread"
         ? lateThreadHtml
-        : path.startsWith("/chat")
-          ? chatHtml
-          : indexHtml;
+        : path === "/new-chat"
+          ? newChatHtml
+          : path.startsWith("/chat")
+            ? chatHtml
+            : indexHtml;
   route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body });
 });
 
@@ -101,8 +121,9 @@ try {
   await gatePage.close();
 
   await setSettings({
-    version: 5,
+    version: 6,
     engine: "bergamot",
+    model: "600m",
     target: "en",
     autoTranslate: { mode: "always", countries: [] },
     onboarded: true,
@@ -210,6 +231,36 @@ try {
   await classThread.locator(".ts-toolbar .label", { hasText: "Auto" }).waitFor({ timeout: 5000 });
   check("a thread without the old id is adopted", true);
   await classThread.close();
+
+  // 2d. The newer full-page chat: .chat-page, .msg--them, no .bubble.
+  const newChat = await context.newPage();
+  newChat.on("pageerror", (error) => errors.push(error.stack ?? String(error)));
+  await newChat.goto(`${ORIGIN}/new-chat`, { waitUntil: "domcontentloaded" });
+  await newChat.locator(".ts-toolbar").waitFor();
+  await newChat.locator(".ts-toolbar .label", { hasText: "Auto" }).waitFor({ timeout: 5000 });
+  check("the new chat UI is detected", true);
+  await newChat
+    .locator(".msg--them .ts-caption-host .text", { hasText: "[en] こんにちは" })
+    .waitFor({ timeout: 8000 });
+  check("the new chat UI renders captions", true);
+  check(
+    "the new chat UI reads the peer country",
+    (await newChat.locator(".msg--them .ts-caption-host .badge").first().textContent()) === "PY",
+  );
+  await newChat.evaluate(() => {
+    const messages = document.querySelector(".messages");
+    if (!messages) return;
+    const row = document.createElement("div");
+    row.className = "msg msg--them";
+    row.textContent = "ありがとう";
+    messages.append(row);
+  });
+  await newChat
+    .locator(".msg--them", { hasText: "ありがとう" })
+    .locator(".ts-caption-host .text")
+    .waitFor({ timeout: 6000 });
+  check("the new chat UI adopts later messages", true);
+  await newChat.close();
 
   // 3. A Japanese message gets a translated caption and a country badge.
   await page.evaluate(() => ts.connect("JP", "Japan"));
@@ -417,6 +468,43 @@ try {
     "active device is reported",
     /CPU|WebGPU/.test((await options.locator("#tfDevice").textContent()) ?? ""),
   );
+
+  await options.locator('input[name=tfModel][value="1.3b"]').check();
+  await options.waitForFunction(
+    () =>
+      /Download 1\.3B model/.test(document.querySelector("#tfDownload")?.textContent ?? "") &&
+      /translation is off/i.test(document.querySelector("#readinessTitle")?.textContent ?? ""),
+  );
+  check(
+    "the higher-quality model is opt-in",
+    (await options.locator('input[name=tfModel][value="1.3b"]').isChecked()) === true,
+  );
+  check(
+    "the higher-quality model is not downloaded yet",
+    /Download 1\.3B model/.test((await options.locator("#tfDownload").textContent()) ?? ""),
+  );
+  const storedModel = await sw.evaluate(async () => {
+    const stored = await chrome.storage.sync.get("model");
+    return stored.model;
+  });
+  check("the model choice persists", storedModel === "1.3b", String(storedModel));
+  await options.locator("#tfDownload").click();
+  await options.waitForFunction(() =>
+    /^Translations ready/i.test(document.querySelector("#readinessTitle")?.textContent ?? ""),
+  );
+  check(
+    "the higher-quality model can be downloaded",
+    /^Translations ready/i.test((await options.locator("#readinessTitle").textContent()) ?? ""),
+  );
+  await options.locator('input[name=tfModel][value="600m"]').check();
+  await options.waitForFunction(() =>
+    /^Translations ready/i.test(document.querySelector("#readinessTitle")?.textContent ?? ""),
+  );
+  check(
+    "600M remains available as the default",
+    /^Translations ready/i.test((await options.locator("#readinessTitle").textContent()) ?? ""),
+  );
+
   await options.locator('input[name=engine][value="bergamot"]').check();
   await options.waitForFunction(
     () => !document.querySelector("#bergamotPanel")?.classList.contains("hide"),

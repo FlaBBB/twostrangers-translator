@@ -121,6 +121,8 @@ describe("bundle boundaries", () => {
     expect(offscreen.includes("fetch(")).toBe(true);
     expect(offscreen.includes("storage.googleapis.com")).toBe(true);
     expect(offscreen.includes("transformers-cache")).toBe(true);
+    expect(offscreen.includes("Xenova/nllb-200-distilled-600M")).toBe(true);
+    expect(offscreen.includes("nssim516/nllb-200-distilled-1.3B-ONNX")).toBe(true);
   });
 
   test("the background creates one offscreen document", () => {

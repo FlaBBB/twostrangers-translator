@@ -1,4 +1,4 @@
-import type { EngineKind } from "./settings";
+import type { EngineKind, NllbModel } from "./settings";
 import { bergamotTag } from "./languages";
 
 export type DownloadedState = {
@@ -6,10 +6,43 @@ export type DownloadedState = {
   transformers: { downloaded: boolean; device?: "webgpu" | "wasm"; bytes?: number };
 };
 
+export type TfModelStates = Partial<
+  Record<NllbModel, { downloaded: boolean; device?: "webgpu" | "wasm"; bytes?: number }>
+>;
+
 export const EMPTY_DOWNLOADED: DownloadedState = {
   bergamot: { dirs: [] },
   transformers: { downloaded: false },
 };
+
+export function parseTfModelStates(raw: unknown): TfModelStates {
+  const value = (raw ?? {}) as Record<string, { downloaded?: unknown; device?: unknown; bytes?: unknown } | undefined>;
+  const out: TfModelStates = {};
+  for (const model of ["600m", "1.3b"] as const) {
+    const entry = value[model];
+    if (!entry) continue;
+    out[model] = {
+      downloaded: entry.downloaded === true,
+      device:
+        entry.device === "webgpu" ? "webgpu" : entry.device === "wasm" ? "wasm" : undefined,
+      bytes: typeof entry.bytes === "number" ? entry.bytes : undefined,
+    };
+  }
+  return out;
+}
+
+/**
+ * The selected model's state. Old installs have no per-model map: their
+ * top-level flag can only describe the original 600M model.
+ */
+export function stateForModel(
+  models: TfModelStates,
+  model: NllbModel,
+  fallback: DownloadedState["transformers"],
+): DownloadedState["transformers"] {
+  const hasModelMap = Object.keys(models).length > 0;
+  return models[model] ?? (hasModelMap || model !== "600m" ? { downloaded: false } : fallback);
+}
 
 function strings(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : [];

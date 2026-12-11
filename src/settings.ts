@@ -2,10 +2,12 @@ import type { AutoConfig, AutoMode } from "./gate";
 import { LANGUAGES, SUPPORTED } from "./languages";
 
 export type EngineKind = "bergamot" | "transformers";
+export type NllbModel = "600m" | "1.3b";
 
 export type Settings = {
-  version: 5;
+  version: 6;
   engine: EngineKind;
+  model: NllbModel;
   target: string;
   autoTranslate: AutoConfig;
   showToolbar: boolean;
@@ -19,8 +21,9 @@ export function defaultTarget(): string {
 }
 
 export const DEFAULTS: Settings = {
-  version: 5,
+  version: 6,
   engine: "transformers",
+  model: "600m",
   target: "en",
   autoTranslate: { mode: "always", countries: [] },
   showToolbar: true,
@@ -74,9 +77,11 @@ export async function loadSettings(): Promise<Settings> {
       : version >= 5 && stored.engine === "bergamot"
         ? "bergamot"
         : "transformers";
+  const model: NllbModel = stored.model === "1.3b" ? "1.3b" : "600m";
   return {
-    version: 5,
+    version: 6,
     engine,
+    model,
     target,
     autoTranslate: normalizeAuto(stored.autoTranslate),
     showToolbar: stored.showToolbar !== false,
@@ -100,7 +105,9 @@ export async function saveSettings(patch: Partial<Settings>): Promise<void> {
         : patch.engine === "bergamot"
           ? "bergamot"
           : current.engine,
-    version: 5,
+    model:
+      patch.model === "1.3b" ? "1.3b" : patch.model === "600m" ? "600m" : current.model,
+    version: 6,
     autoTranslate: patch.autoTranslate
       ? normalizeAuto(patch.autoTranslate)
       : current.autoTranslate,

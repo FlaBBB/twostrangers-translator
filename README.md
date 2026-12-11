@@ -4,13 +4,14 @@ Translated captions under each incoming message on [twostrangers.pages.dev](http
 
 Translation runs fully on-device through one of two local engines:
 
-- **Transformers.js** (default, recommended) — NLLB-200 distilled 600M. Better quality; runs on CPU, faster with WebGPU. A warmed pipeline after download and on every chat page makes the first translation immediate.
+- **Transformers.js** (default, recommended) — NLLB-200 distilled 600M. Better quality; runs on CPU, faster with WebGPU. A warmed pipeline after download and on every chat page makes the first translation immediate. A **1.3B higher-quality model** is an opt-in upgrade in settings for machines with more memory or a real GPU; 600M stays the default.
 - **Bergamot** (fallback) — small MarianNMT language packs for very low-end machines where NLLB is too heavy.
 
 ![Chat with translated captions](docs/chat.png)
 
 ## What it does
 
+- Works with both chat layouts the site ships: the legacy `/chat` shell and the newer full-page `.chat-page` chat.
 - Adds a small caption under each incoming message, in the language you read.
 - Leaves the stranger's text exactly as written — no replacement, no rewriting.
 - Lets you choose when captions appear on their own: always, only for certain countries, or all except them. Picking a language adds every country where it is main, as removable tags. Those rules also decide which language packs the one-click download fetches.
@@ -25,15 +26,16 @@ Nothing downloads during a chat. The first run is:
 
 1. Open settings.
 2. Pick an engine.
-3. Choose which messages to translate — everything, only some countries, or all except some — then download both directions for every language those rules allow in one click. Directions Bergamot has no release for are shown as unavailable and skipped.
+3. Choose a model: **600M** (default) or **1.3B** (higher quality, ~1.7 GB, best with WebGPU). For Bergamot, choose which messages to translate — everything, only some countries, or all except some — then download both directions for every language those rules allow in one click.
+4. Press the explicit download button for the model or packs. Directions Bergamot has no release for are shown as unavailable and skipped.
 
 Until that download exists:
 
-- the toolbar shows **Download packs** and opens settings;
-- captions say the pack is missing and offer **Open Settings**;
+- the toolbar shows **Download model** (or **Download packs**) and opens settings;
+- captions say the model/pack is missing and offer a direct download;
 - the translation bar refuses to translate and shows the same shortcut.
 
-Models are fetched only by an explicit button in settings, never by translation code.
+Models are fetched only by an explicit button in settings, the toolbar, the bar, or a caption, never by translation code.
 
 ## What it does not do
 
@@ -52,12 +54,12 @@ bun run build          # writes dist/ (includes WASM runtimes and ort assets)
 1. Open `chrome://extensions` in Chromium/Chrome **111+** on desktop.
 2. Enable **Developer mode**.
 3. **Load unpacked** → select `dist/`.
-4. Open the extension options and download the NLLB model (default), or switch to Bergamot and download packs if NLLB is too heavy for the machine.
+4. Open the extension options and download the NLLB 600M model (default), or choose the 1.3B model if the machine has more memory/a GPU. Switch to Bergamot and download packs if NLLB is too heavy.
 5. Open [twostrangers.pages.dev/chat](https://twostrangers.pages.dev/chat).
 
 `dist/` ships ~5 MB of Bergamot WASM and ~85 MB of onnxruntime-web assets, so the unpacked folder is around 90 MB before any downloaded model.
 
-Existing v4 settings migrate to Transformers.js once; pick Bergamot in the engine list to switch back.
+Existing v4 settings migrate to Transformers.js once; pick Bergamot in the engine list to switch back. Existing v5 settings move to v6 with Transformers.js/Bergamot unchanged and **600M** selected; 1.3B is never selected automatically.
 
 The extension is not published to the Chrome Web Store.
 
@@ -67,7 +69,7 @@ The extension is not published to the Chrome Web Store.
 |---|---|
 | Toolbar (page, draggable) | Mounts on every page of the site. `Auto` / `On` / `Off` for this chat, open the translation bar, open settings. When packs are missing it reads **Download packs** and points at settings. Collapse it with the chevron; collapsed it shows the app icon, and both position and state are remembered. |
 | Translation bar | Your language → theirs, swap, translate, copy, insert into the composer. If the pair's pack is not downloaded it explains that and links to settings instead of starting a download. |
-| Options (icon click) | Engine choice (NLLB default, Bergamot fallback), readiness line, caption rules that scope the packs, one-click download of both directions for every allowed pack, with progress, Clear cache, Transformers.js model manager with WebGPU badge, target language, country picker, toolbar switch. |
+| Options (icon click) | Engine choice (NLLB default, Bergamot fallback), model choice (600M default / 1.3B quality), readiness line, caption rules that scope the packs, one-click download of both directions for every allowed pack, with progress, Clear cache, Transformers.js model manager with WebGPU badge, target language, country picker, toolbar switch. |
 | Caption | `JP Hello there` — the badge shows why it translated (country, or `•` forced). Missing packs render a red notice plus **Open Settings**. |
 
 ## How it works
@@ -91,7 +93,7 @@ flowchart LR
   cache --> off
 ```
 
-- `src/adapter.ts` owns every selector. If the site renames a class, this is the only file to touch.
+- `src/adapter.ts` owns every selector for both the legacy `/chat` shell and the newer `.chat-page` UI. If the site renames a class, this is the only file to touch.
 - `src/gate.ts` is pure: country rules + override + same-language + support → a decision with a reason.
 - `src/injected.ts` runs in the page's main world at document start, mirrors only the site's matchmaking control frames (`matched`, `waiting`, `next`, `stop`, `peer-left`) to the content script, and buffers them until it is listening. `src/signal.ts` parses them; `matched` carries the country and makes the toolbar ready even if the DOM thread mounts late or changes its id.
 - `src/detector.ts` combines deterministic script detection with `eld/small`, restricted to the 39 supported languages.
@@ -109,7 +111,12 @@ Pairs without English pivot through it (`ja → en → id`) and therefore need t
 
 ### Transformers.js
 
-`Xenova/nllb-200-distilled-600M` with quantized ONNX weights. The pipeline is kept after download and primed with a short inference. Chat pages, a matched session, and opening the translation bar request a background warm-up, so the first real translation does not pay model setup. If the model is not cached, warm-up is a no-op. `q8` on the CPU/WASM path (~912 MB in the browser cache) and `q4f16` when WebGPU is available. The probe also creates a device; if ORT still rejects the adapter, the engine switches to WASM and the adapter rejection is not surfaced as an extension error. `onnxruntime-web` files are shipped in `dist/ort/` and wired through `env.backends.onnx.wasm.wasmPaths`. The model lives in the browser's `transformers-cache`; translation verifies the cache before loading and refuses to fetch when it is missing.
+Two models, one active pipeline:
+
+- `Xenova/nllb-200-distilled-600M` — default, ~912 MB q8 in the browser cache. Uses `q4f16` when WebGPU is available and `q8` on CPU/WASM.
+- `nssim516/nllb-200-distilled-1.3B-ONNX` — opt-in, ~1.7 GB q8. Better average quality on FLORES-200; best with WebGPU and 8 GB+ free memory. It is never selected or downloaded automatically.
+
+Both use the same Transformers.js translation pipeline. The selected model is kept loaded and primed with a short inference. Chat pages, a matched session, and opening the translation bar request a background warm-up, so the first real translation does not pay model setup. If the selected model is not cached, warm-up is a no-op. The disk cache can hold both models, but only one pipeline is resident; switching models or engines disposes the old one. The probe also creates a device; if ORT still rejects the adapter, the engine switches to WASM and the adapter rejection is not surfaced as an extension error. `onnxruntime-web` files are shipped in `dist/ort/` and wired through `env.backends.onnx.wasm.wasmPaths`. The model lives in the browser's `transformers-cache`; translation verifies the selected model's files before starting.
 
 ### Offscreen constraints
 
@@ -128,7 +135,7 @@ bun run test:live   # live site smoke test
 bun run test:all    # all three
 ```
 
-Current status: **90 unit, 78 browser, 8 live — all passing.** Details in [TEST-REPORT.md](TEST-REPORT.md).
+Current status: **94 unit, 87 browser, 8 live — all passing.** Details in [TEST-REPORT.md](TEST-REPORT.md).
 
 The E2E suite loads the real extension into Chromium and drives a local replica of the site (`test/site/`). A page-local `ts:fake` flag swaps in a deterministic engine, including "downloadable / not downloaded" modes for the gate. Run the replica by hand:
 

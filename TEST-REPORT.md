@@ -17,8 +17,8 @@ Chrome 151 stable ignores `--load-extension`, so extension-loading tests use Pla
 
 | Suite | Command | Result |
 |---|---|---|
-| Unit | `bun run test` | **90 passed** |
-| Browser E2E | `bun run test:e2e` | **78 passed** |
+| Unit | `bun run test` | **94 passed** |
+| Browser E2E | `bun run test:e2e` | **87 passed** |
 | Live smoke | `bun run test:live` | **8 passed** |
 
 ### Unit coverage
@@ -28,12 +28,12 @@ Chrome 151 stable ignores `--load-extension`, so extension-loading tests use Pla
 - `pool`: bounded parallelism peaks at the limit, processes every item, and handles a limit larger than the list.
 - `signal`: matched frames read nested and top-level country codes, invalid codes become null, waiting/next/stop/peer-left pass, unknown or non-JSON payloads are ignored.
 - `detector`: Spanish, English and French phrases via ELD; Japanese, Russian and Arabic via script; short noise (`ok`, `haha`) returns null; Nepali stays out of the subset.
-- `readiness`: storage sanitization, target readiness with direct and pivoted packs, `zh-Hant` mapping, Transformers.js model flag, byte formatting.
-- `settings`: Transformers.js is the default; v3 and v4 data migrate to it at version 5; a v5 Bergamot choice stays; invalid engines sanitize to Transformers.js.
-- `engine` (fake): pre-download gate throws `PackNotDownloadedError`; explicit download unlocks; pivoted pairs require both directions; Transformers.js checks its model; available engines translate immediately.
+- `readiness`: storage sanitization, target readiness with direct and pivoted packs, `zh-Hant` mapping, per-model 600M/1.3B state, legacy top-level fallback, byte formatting.
+- `settings`: Transformers.js and 600M are the defaults at version 6; v3 and v4 data migrate to them; a v5 Bergamot choice stays; an explicit 1.3B choice stays; invalid engines/models sanitize; save writes version 6.
+- `engine` (fake): pre-download gate throws `PackNotDownloadedError`; explicit download unlocks; pivoted pairs require both directions; the 600M and 1.3B gates are independent; available engines translate immediately.
 - `mask`: URLs, emails, handles, inline code, multiple spans, dropped and duplicated sentinels fail closed.
 - `session`: flag-emoji country parsing, match and peer-left notes, fresh session state.
-- `dist`: MV3, Chromium 109+; permissions exactly `storage` + `offscreen`; four download hosts; CSP `script-src 'self' 'wasm-unsafe-eval'`; offscreen page/js; Bergamot worker files; all eight ORT WASM/loader files; `content.js` free of `fetch`/XHR/WebSocket/dynamic import/ML runtime; downloads only in `offscreen.js`; bundles under 6 MB.
+- `dist`: MV3, Chromium 109+; permissions exactly `storage` + `offscreen`; four download hosts; CSP `script-src 'self' 'wasm-unsafe-eval'`; offscreen page/js; Bergamot worker files; all eight ORT WASM/loader files; both NLLB model IDs in the offscreen bundle; `content.js` free of `fetch`/XHR/WebSocket/dynamic import/ML runtime; downloads only in `offscreen.js`; bundles under 6 MB.
 
 ### E2E coverage (local replica, real extension)
 
@@ -49,11 +49,12 @@ Chrome 151 stable ignores `--load-extension`, so extension-loading tests use Pla
 8. Toolbar override (`Auto → On`) forces a caption; `Next` resets it to `Auto`.
 9. Unsupported language shows `!`, never a caption; own messages are never captioned.
 9b. A late-mounted thread is adopted, a thread without `#thread` is found via its shell class, a `matched` signal readies the toolbar and carries `KR`, and the late thread receives captions.
+9c. **The newer full-page chat** (`.chat-page`, `.msg--them`, direct message text, no `.bubble`) is detected; its first and later messages receive captions, and the peer banner sets the `PY` country badge.
 10. Translation bar defaults to my language → the stranger's, translates, inserts into the composer, closes with ×; Escape leaves it open.
 11. The toolbar drags and remembers its position (`ts:toolbar.pos`).
 11b. The toolbar collapses to the app icon, the icon loads from the extension, it stays collapsed after a reload, and expands again.
 11c. The settings switch hides the toolbar live and restores it.
-12. Options: both engine cards; warning before any download; WebGPU requirement copy and live badge; packs listed as not downloaded; one bulk **Download N packs** (both directions) flips the banner to `Ready`; **Test translation** runs locally; switching to Transformers.js shows the model warning and a fake model download flips it to `Ready` with a device badge; switching back restores Bergamot. Changing the caption rules to Only Japan narrows the pack list to one language and two packs; Clear cache makes both directions missing again; unavailable directions do not block the batch. Country picker still opens upward, filters while typing, adds a language's countries as tags, removes tags with ×, and adds a single country.
+12. Options: both engine cards; warning before any download; WebGPU requirement copy and live badge; packs listed as not downloaded; one bulk **Download N packs** (both directions) flips the banner to `Ready`; **Test translation** runs locally; switching to Transformers.js shows the model warning and a fake model download flips it to `Ready` with a device badge; the **600M default / 1.3B higher-quality** choice is independent, persists, and each has its own download gate; switching back restores Bergamot. Changing the caption rules to Only Japan narrows the pack list to one language and two packs; Clear cache makes both directions missing again; unavailable directions do not block the batch. Country picker still opens upward, filters while typing, adds a language's countries as tags, removes tags with ×, and adds a single country.
 13. No console or page errors across the run.
 
 ## Manual real-engine validation
@@ -69,6 +70,10 @@ Beyond the fake-engine suites, the real Bergamot path was exercised in Playwrigh
 | Full chat caption path, no fakes (`?real=1` replica) | toolbar `Auto`, caption `hello`, original untouched |
 | Real batch containing an unavailable direction (Japan + Croatia) | Croatian shown as `One-way`; scope required `ja-en`, `en-ja`, `en-hr`; **Download 3 packs** ran three directions in parallel and finished in **22 s**; `3/3 packs`, `Translations ready`, no error toast, **Clear cache** visible |
 | Live matchmaking bridge | `window.__tsWsHooked === true`; a `matched`/KR signal sets `data-ts-signal=matched` and `data-ts-country=KR` |
+| Per-model cache selection with the real 600M cache | 600M showed **Translations ready**; the 1.3B option showed **Translation is off** and **Download 1.3B model**; switching back to 600M was ready again |
+| 1.3B model download, pipeline, and translation (CPU/WASM) | 1.65 GB downloaded from 1% to 99% in about 185 s; `Ready`; `こんにちは、元気ですか？` → `Hey, how are you?` |
+| 1.3B remains opt-in | The stored choice is independent; selecting it while 600M is cached shows its own download gate, and 600M stays ready |
+| Newer full-page chat markup | Live bundle inspected (`.chat-page`, `.msg--me/them`, direct text, `.composer__input`); an E2E replica of that markup mounts the toolbar and captions both initial and later messages |
 | NLLB warm-up on a chat page (cached profile) | pipeline warm completed 8.1 s after mount; the next translation took 2.2 s (`Hey, how are you?`) |
 
 Two issues were found and fixed during this validation:
@@ -102,5 +107,6 @@ The pipeline stays resident after warm-up by design; switching to Bergamot unloa
 - Chrome Web Store submission or policy review.
 - Mobile browsers (no extensions).
 - Firefox/Safari.
-- NLLB quality or speed on a real GPU (WebGPU path).
+- NLLB quality or speed on a real GPU (WebGPU path); the real 1.3B run used CPU/WASM.
+- Direct 600M-vs-1.3B quality comparison on the user's chat pairs; the 1.3B pipeline was validated for load and translation only.
 - Non-`ja-en` Bergamot packs beyond the registry metadata.

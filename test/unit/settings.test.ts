@@ -17,19 +17,21 @@ const memory: Record<string, unknown> = {};
   },
 };
 
-describe("settings v5", () => {
+describe("settings v6", () => {
   beforeEach(() => {
     for (const key of Object.keys(memory)) delete memory[key];
   });
 
-  test("Transformers.js is the default", async () => {
+  test("Transformers.js and 600M are the defaults", async () => {
     expect(DEFAULTS.engine).toBe("transformers");
+    expect(DEFAULTS.model).toBe("600m");
     const loaded = await loadSettings();
-    expect(loaded.version).toBe(5);
+    expect(loaded.version).toBe(6);
     expect(loaded.engine).toBe("transformers");
+    expect(loaded.model).toBe("600m");
   });
 
-  test("v3 data migrates to Transformers.js", async () => {
+  test("v3 data migrates to Transformers.js and 600M", async () => {
     Object.assign(memory, {
       version: 3,
       target: "id",
@@ -38,15 +40,18 @@ describe("settings v5", () => {
       onboarded: true,
     });
     const loaded = await loadSettings();
-    expect(loaded.version).toBe(5);
+    expect(loaded.version).toBe(6);
     expect(loaded.engine).toBe("transformers");
+    expect(loaded.model).toBe("600m");
     expect(loaded.target).toBe("id");
     expect(loaded.showToolbar).toBe(false);
   });
 
   test("a v4 Bergamot default migrates to Transformers.js", async () => {
-    Object.assign(memory, { ...DEFAULTS, version: 4, engine: "bergamot" });
-    expect((await loadSettings()).engine).toBe("transformers");
+    Object.assign(memory, { ...DEFAULTS, version: 4, engine: "bergamot", model: undefined });
+    const loaded = await loadSettings();
+    expect(loaded.engine).toBe("transformers");
+    expect(loaded.model).toBe("600m");
   });
 
   test("a v5 Bergamot choice is kept", async () => {
@@ -54,15 +59,26 @@ describe("settings v5", () => {
     expect((await loadSettings()).engine).toBe("bergamot");
   });
 
+  test("an explicit 1.3B choice is kept", async () => {
+    Object.assign(memory, { ...DEFAULTS, model: "1.3b" });
+    expect((await loadSettings()).model).toBe("1.3b");
+  });
+
+  test("an unknown model falls back to 600M", async () => {
+    Object.assign(memory, { ...DEFAULTS, model: "3.3b" });
+    expect((await loadSettings()).model).toBe("600m");
+  });
+
   test("an unknown engine falls back to Transformers.js", async () => {
     Object.assign(memory, { ...DEFAULTS, engine: "chrome" });
     expect((await loadSettings()).engine).toBe("transformers");
   });
 
-  test("an explicit choice is written back at version 5", async () => {
-    Object.assign(memory, { ...DEFAULTS, engine: "transformers" });
-    await saveSettings({ engine: "bergamot" });
+  test("an explicit choice is written back at version 6", async () => {
+    Object.assign(memory, { ...DEFAULTS, engine: "transformers", model: "600m" });
+    await saveSettings({ engine: "bergamot", model: "1.3b" });
     expect(memory.engine).toBe("bergamot");
-    expect(memory.version).toBe(5);
+    expect(memory.model).toBe("1.3b");
+    expect(memory.version).toBe(6);
   });
 });

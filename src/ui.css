@@ -328,6 +328,7 @@ button.compact { min-height: 32px; padding: 0 12px; font-size: 12.5px; }
 }
 
 .engine-panel { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
+.model-choice { margin: 12px 0 10px; }
 .panel-head {
   display: flex; align-items: flex-start; justify-content: space-between;
   gap: 16px; margin-bottom: 10px;

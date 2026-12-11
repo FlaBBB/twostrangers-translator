@@ -320,7 +320,11 @@ export function createBar(options: BarOptions) {
             `No released ${isModel ? "model" : "pack"} for ${source} → ${target}. Swap the languages or choose another pair.`,
           );
         } else {
-          packDownload.textContent = isModel ? "Download model" : "Download pack";
+          packDownload.textContent = isModel
+            ? options.engine.model === "1.3b"
+              ? "Download 1.3B model"
+              : "Download model"
+            : "Download pack";
           setPackWarning(
             `${isModel ? "The NLLB model isn't" : "The language pack isn't"} downloaded for ${source} → ${target}.`,
             true,
@@ -340,8 +344,18 @@ export function createBar(options: BarOptions) {
     } catch (error) {
       if (String(error).includes("not downloaded")) {
         result.hidden = true;
-        setPackWarning("The language pack isn't downloaded for this pair.", true);
-        packDownload.textContent = "Download pack";
+        const isModel = options.engine.kind === "transformers";
+        setPackWarning(
+          isModel
+            ? "The NLLB model isn't downloaded for this pair."
+            : "The language pack isn't downloaded for this pair.",
+          true,
+        );
+        packDownload.textContent = isModel
+          ? options.engine.model === "1.3b"
+            ? "Download 1.3B model"
+            : "Download model"
+          : "Download pack";
       } else {
         setResult("Couldn't translate this pair. Try another language.", "error");
       }

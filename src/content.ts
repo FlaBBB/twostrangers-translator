@@ -1,4 +1,4 @@
-import { SELECTORS, bubbleOf, findInput, findThread, sideOf } from "./adapter";
+import { SELECTORS, bubbleOf, findInput, findMessages, findThread, sideOf } from "./adapter";
 import { createAffordance } from "./affordance";
 import { createBar } from "./bar";
 import { badgeFor, createCaption } from "./caption";
@@ -67,7 +67,6 @@ const toolbar = createToolbar({
 });
 
 let chatMounted = false;
-const onChatPage = () => location.pathname.startsWith("/chat");
 let sessionActive = false;
 let mountedThread: HTMLElement | null = null;
 let nextBound = false;
@@ -84,9 +83,16 @@ function updateToolbar(error?: string) {
     notice: packsReady
       ? undefined
       : settings?.engine === "transformers"
-        ? "Download the model in Settings — translation is off"
+        ? settings?.model === "1.3b"
+          ? "Download the 1.3B model in Settings — translation is off"
+          : "Download the model in Settings — translation is off"
         : "Download packs in Settings — translation is off",
-    noticeShort: settings?.engine === "transformers" ? "Download model" : "Download packs",
+    noticeShort:
+      settings?.engine === "transformers"
+        ? settings?.model === "1.3b"
+          ? "Download 1.3B model"
+          : "Download model"
+        : "Download packs",
   });
 }
 
@@ -142,11 +148,14 @@ async function translateInto(
   if (availability !== "available") {
     const unavailable = availability === "unavailable";
     const isModel = settings?.engine === "transformers";
+    const high = isModel && settings?.model === "1.3b";
     caption.setText(
       unavailable
         ? "no language pack for this pair"
         : isModel
-          ? "model not downloaded"
+          ? high
+            ? "1.3B model not downloaded"
+            : "model not downloaded"
           : "language pack not downloaded",
       "error",
       unavailable
@@ -155,7 +164,7 @@ async function translateInto(
       unavailable
         ? { label: "Open Settings", onClick: openSettings }
         : {
-            label: isModel ? "Download model" : "Download",
+            label: isModel ? (high ? "Download 1.3B model" : "Download model") : "Download",
             onClick: () => void downloadForCaption(row, caption, pair),
           },
     );
@@ -270,7 +279,7 @@ function handleSystemNote(node: HTMLElement) {
 }
 
 function handleNode(node: HTMLElement) {
-  if (node.classList.contains("sys")) {
+  if (node.classList.contains("sys") || node.classList.contains("msg--end")) {
     handleSystemNote(node);
     return;
   }
@@ -284,6 +293,17 @@ function mountChat(): boolean {
 }
 
 function start(thread: HTMLElement) {
+  let lastPeer = "";
+  const syncPeer = () => {
+    const peer =
+      thread.querySelector<HTMLElement>(SELECTORS.peer) ??
+      document.querySelector<HTMLElement>(SELECTORS.peer);
+    const text = peer?.textContent?.trim() ?? "";
+    if (!peer || !text || text === lastPeer) return;
+    lastPeer = text;
+    handleSystemNote(peer);
+  };
+
   const observer = new MutationObserver((records) => {
     for (const record of records) {
       for (const added of record.addedNodes) {
@@ -292,10 +312,17 @@ function start(thread: HTMLElement) {
         else added.querySelectorAll<HTMLElement>(".msg, .sys").forEach(handleNode);
       }
     }
+    syncPeer();
   });
-  observer.observe(thread, { childList: true, subtree: true });
+  observer.observe(thread, { childList: true, subtree: true, characterData: true });
 
-  document.querySelectorAll<HTMLElement>(".msg.them").forEach((row) => void handleMessage(row));
+  syncPeer();
+  for (const node of thread.querySelectorAll<HTMLElement>(".sys, .msg--end")) {
+    handleSystemNote(node);
+  }
+  for (const row of findMessages(thread)) {
+    if (sideOf(row) === "them") void handleMessage(row);
+  }
 }
 
 /** The site can mount or replace the thread after injection; adopt it then. */
@@ -305,6 +332,7 @@ function ensureChat(): boolean {
   if (chatMounted && thread === mountedThread) return false;
   mountedThread = thread;
   chatMounted = true;
+  if (settings?.engine === "transformers") void engine.warm();
   start(thread);
   updateToolbar();
   return true;
@@ -322,7 +350,6 @@ function listenForSignals() {
       document.documentElement.dataset.tsCountry = signal.country ?? "";
       resetSession(signal.country);
       ensureChat();
-      if (settings?.engine === "transformers" && onChatPage()) void engine.warm();
     } else if (signal.type === "waiting" || signal.type === "next" || signal.type === "stop") {
       sessionActive = false;
       document.documentElement.dataset.tsCountry = "";
@@ -385,23 +412,29 @@ async function refreshReadiness() {
 }
 
 chrome.storage.onChanged.addListener((changes) => {
-  const settingsChanged = ["target", "autoTranslate", "engine", "showToolbar", "onboarded"].some(
-    (key) => key in changes,
-  );
+  const settingsChanged = [
+    "target",
+    "autoTranslate",
+    "engine",
+    "model",
+    "showToolbar",
+    "onboarded",
+  ].some((key) => key in changes);
   if (!settingsChanged) {
-    if (changes.tsDownloadedState) {
+    if (changes.tsDownloadedState || changes.tsTfModels) {
       cache.clear();
-      if (settings.engine === "transformers" && onChatPage()) void engine.warm();
+      if (settings.engine === "transformers" && (chatMounted || sessionActive)) void engine.warm();
       void refreshReadiness();
     }
     return;
   }
   void loadSettings().then(async (next) => {
-    const engineChanged = next.engine !== settings.engine;
+    const engineChanged = next.engine !== settings.engine || next.model !== settings.model;
     settings = next;
     engine.setKind(settings.engine);
+    engine.setModel(settings.model);
     if (engineChanged || changes.tsDownloadedState) cache.clear();
-    if (settings.engine === "transformers" && onChatPage()) void engine.warm();
+    if (settings.engine === "transformers" && (chatMounted || sessionActive)) void engine.warm();
     syncToolbar();
     bar.update(true);
     await refreshReadiness();
@@ -431,7 +464,7 @@ async function init() {
     .catch(() => undefined);
 
   engine.setKind(settings.engine);
-  if (settings.engine === "transformers" && onChatPage()) void engine.warm();
+  engine.setModel(settings.model);
   document.body.append(bar.host);
   syncToolbar();
   listenForSignals();

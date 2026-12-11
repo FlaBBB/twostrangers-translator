@@ -4,17 +4,23 @@ import { PackNotDownloadedError, type Pair } from "./engine";
 import { bergamotDirectionsFor, floresCode } from "./languages";
 import { runPool } from "./pool";
 import { SerialQueue } from "./queue";
-import { parseDownloadedState, type DownloadedState } from "./readiness";
-import type { EngineKind } from "./settings";
+import { parseDownloadedState, parseTfModelStates, type DownloadedState } from "./readiness";
+import type { EngineKind, NllbModel } from "./settings";
 
 const REGISTRY_URL =
   "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/db/models.json";
 const BERGAMOT_CACHE = "ts-bergamot-v1";
 const TF_CACHE = "transformers-cache";
-const TF_MODEL = "Xenova/nllb-200-distilled-600M";
+const TF_MODELS: Record<NllbModel, string> = {
+  "600m": "Xenova/nllb-200-distilled-600M",
+  "1.3b": "nssim516/nllb-200-distilled-1.3B-ONNX",
+};
+const DEFAULT_MODEL: NllbModel = "600m";
 const PACKS_KEY = "tsBergamotPacks";
 const DIRS_KEY = "tsBergamotDirs";
 const STATE_KEY = "tsDownloadedState";
+const MODELS_KEY = "tsTfModels";
+let tfActiveModel: NllbModel | null = null;
 
 type RegFile = {
   path: string;
@@ -118,7 +124,10 @@ async function writeState(state: DownloadedState): Promise<void> {
   await storeSet({ [STATE_KEY]: state });
 }
 
-async function syncState(tf?: Partial<DownloadedState["transformers"]>): Promise<DownloadedState> {
+async function syncState(
+  tf?: Partial<DownloadedState["transformers"]>,
+  model: NllbModel = tfActiveModel ?? DEFAULT_MODEL,
+): Promise<DownloadedState> {
   const [packs, previous] = await Promise.all([getPacks(), readState()]);
   const dirs = Object.keys(packs).sort();
   const next: DownloadedState = {
@@ -129,6 +138,12 @@ async function syncState(tf?: Partial<DownloadedState["transformers"]>): Promise
     transformers: { ...previous.transformers, ...tf },
   };
   await writeState(next);
+  if (tf) {
+    const stored = await storeGet([MODELS_KEY]);
+    const models = parseTfModelStates(stored[MODELS_KEY]);
+    models[model] = { ...(models[model] ?? { downloaded: false }), ...tf };
+    await storeSet({ [MODELS_KEY]: models });
+  }
   return next;
 }
 
@@ -571,9 +586,10 @@ async function tfCacheUrls(): Promise<string[]> {
   return (await cache.keys()).map((request) => request.url);
 }
 
-async function tfModelCached(): Promise<boolean> {
+async function tfModelCached(model: NllbModel): Promise<boolean> {
   const urls = await tfCacheUrls();
-  const mine = urls.filter((url) => url.includes(TF_MODEL));
+  const id = TF_MODELS[model];
+  const mine = urls.filter((url) => url.includes(id));
   return mine.some((url) => url.endsWith(".onnx")) && mine.some((url) => url.endsWith("config.json"));
 }
 
@@ -594,18 +610,25 @@ function disposeTransformers() {
   tfPipeline = null;
   tfPipelinePromise = null;
   tfPipelineDevice = null;
+  tfActiveModel = null;
   tfWarmed = false;
   tfWarmPromise = null;
 }
 
-async function ensurePipeline(): Promise<Pipeline> {
-  if (tfPipeline) return tfPipeline;
+/** Keep one NLLB pipeline in memory; the other model stays in the disk cache. */
+async function ensurePipeline(model: NllbModel): Promise<Pipeline> {
+  if (tfPipeline && tfActiveModel === model) return tfPipeline;
+  if (tfPipelinePromise) {
+    await tfPipelinePromise;
+    if (tfPipeline && tfActiveModel === model) return tfPipeline;
+  }
+  if (tfPipeline) disposeTransformers();
   if (!tfPipelinePromise) {
     tfPipelinePromise = (async () => {
       const attempt = (kind: "webgpu" | "wasm") =>
-        pipeline("translation", TF_MODEL, {
+        pipeline("translation", TF_MODELS[model], {
           device: kind,
-          dtype: kind === "webgpu" ? "q4f16" : "q8",
+          dtype: kind === "webgpu" && model === "600m" ? "q4f16" : "q8",
         }) as unknown as Promise<Pipeline>;
       let device: "webgpu" | "wasm" = (await hasWebgpu()) ? "webgpu" : "wasm";
       try {
@@ -615,8 +638,9 @@ async function ensurePipeline(): Promise<Pipeline> {
         disableWebgpu();
         device = "wasm";
         tfPipeline = await attempt(device);
-        void syncState({ downloaded: true, device: "wasm" });
+        void syncState({ downloaded: true, device: "wasm" }, model);
       }
+      tfActiveModel = model;
       tfPipelineDevice = device;
       return tfPipeline;
     })().finally(() => {
@@ -633,16 +657,20 @@ async function runWarm(instance: Pipeline): Promise<void> {
   tfWarmed = true;
 }
 
-async function warmTransformers(): Promise<void> {
-  if (tfWarmed) return;
-  if (!(await tfModelCached())) return;
+async function warmTransformers(model: NllbModel): Promise<void> {
+  if (tfWarmed && tfActiveModel === model) return;
+  if (!(await tfModelCached(model))) return;
+  if (tfWarmPromise) {
+    await tfWarmPromise;
+    if (tfWarmed && tfActiveModel === model) return;
+  }
   if (!tfWarmPromise) {
     tfWarmPromise = (async () => {
       bergamot.terminate();
       env.allowRemoteModels = true;
       allowNetwork = false;
       try {
-        const instance = await ensurePipeline();
+        const instance = await ensurePipeline(model);
         await runWarm(instance);
       } catch {
         /* the first real translation reports the failure */
@@ -656,12 +684,16 @@ async function warmTransformers(): Promise<void> {
   return tfWarmPromise;
 }
 
-async function downloadModel(report: Progress): Promise<void> {
-  if (await tfModelCached()) {
-    await syncState({ downloaded: true, device: (await hasWebgpu()) ? "webgpu" : "wasm" });
+async function downloadModel(model: NllbModel, report: Progress): Promise<void> {
+  if (await tfModelCached(model)) {
+    await syncState(
+      { downloaded: true, device: (await hasWebgpu()) ? "webgpu" : "wasm" },
+      model,
+    );
     report(1, "Ready");
     return;
   }
+  disposeTransformers();
   bergamot.terminate();
   env.allowRemoteModels = true;
   allowNetwork = true;
@@ -685,9 +717,9 @@ async function downloadModel(report: Progress): Promise<void> {
   };
 
   const run = (kind: "webgpu" | "wasm") =>
-    pipeline("translation", TF_MODEL, {
+    pipeline("translation", TF_MODELS[model], {
       device: kind,
-      dtype: kind === "webgpu" ? "q4f16" : "q8",
+      dtype: kind === "webgpu" && model === "600m" ? "q4f16" : "q8",
       progress_callback,
     }) as unknown as Promise<Pipeline>;
 
@@ -707,37 +739,38 @@ async function downloadModel(report: Progress): Promise<void> {
   }
 
   if (!instance) throw new Error("The model pipeline could not start.");
-  if (!(await tfModelCached())) throw new Error("The model download did not finish.");
+  if (!(await tfModelCached(model))) throw new Error("The model download did not finish.");
 
   // Keep the pipeline loaded and run one short inference now, not on the
   // first message the user actually wants translated.
   tfPipeline = instance;
+  tfActiveModel = model;
   tfPipelineDevice = device;
   tfWarmed = false;
   const bytes = [...files.values()].reduce((sum, entry) => sum + entry.total, 0);
-  await syncState({ downloaded: true, device, bytes: bytes || undefined });
+  await syncState({ downloaded: true, device, bytes: bytes || undefined }, model);
   report(0.99, "Warming up");
-  await warmTransformers().catch(() => undefined);
+  await warmTransformers(model).catch(() => undefined);
   report(1, "Ready");
 }
 
-async function translateTransformers(pair: Pair, text: string): Promise<string> {
-  if (!(await tfModelCached())) throw new PackNotDownloadedError("transformers");
+async function translateTransformers(pair: Pair, text: string, model: NllbModel): Promise<string> {
+  if (!(await tfModelCached(model))) throw new PackNotDownloadedError("transformers");
   const from = floresCode(pair.from);
   const to = floresCode(pair.to);
   if (!from || !to) throw new Error(`NLLB has no code for ${pair.from} → ${pair.to}.`);
   bergamot.terminate();
   // Warm awaits the same pipeline promise, so a first message cannot race it.
-  await warmTransformers();
+  await warmTransformers(model);
   // Cached files only: the fetch guard rejects anything the cache cannot serve.
   env.allowRemoteModels = true;
   allowNetwork = false;
   try {
-    const instance = await ensurePipeline();
+    const instance = await ensurePipeline(model);
     const output = await instance(text, { src_lang: from, tgt_lang: to, max_new_tokens: 512 });
     return output[0]?.translation_text ?? "";
   } catch (error) {
-    if (!(await tfModelCached())) throw new PackNotDownloadedError("transformers");
+    if (!(await tfModelCached(model))) throw new PackNotDownloadedError("transformers");
     throw error;
   } finally {
     env.allowRemoteModels = false;
@@ -747,12 +780,13 @@ async function translateTransformers(pair: Pair, text: string): Promise<string> 
 async function deleteModel(): Promise<void> {
   disposeTransformers();
   await caches.delete(TF_CACHE);
-  await syncState({ downloaded: false, device: undefined, bytes: undefined });
+  await storeSet({ [MODELS_KEY]: {} });
+  await syncState({ downloaded: false, device: undefined, bytes: undefined }, DEFAULT_MODEL);
 }
 
 /* ---------- verification and status ---------- */
 
-async function verifyAll(): Promise<void> {
+async function verifyAll(model: NllbModel): Promise<void> {
   const packs = await getPacks();
   const cache = await caches.open(BERGAMOT_CACHE);
   let changed = false;
@@ -763,8 +797,8 @@ async function verifyAll(): Promise<void> {
     }
   }
   if (changed) await storeSet({ [PACKS_KEY]: packs });
-  const tfDownloaded = await tfModelCached();
-  await syncState({ downloaded: tfDownloaded });
+  const tfDownloaded = await tfModelCached(model);
+  await syncState({ downloaded: tfDownloaded }, model);
 }
 
 /* ---------- message router ---------- */
@@ -778,6 +812,7 @@ function serialize(error: unknown) {
 
 async function handle(message: Record<string, unknown>): Promise<unknown> {
   const engine = message.engine as EngineKind | undefined;
+  const model: NllbModel = message.model === "1.3b" ? "1.3b" : "600m";
   const id = typeof message.id === "number" ? message.id : 0;
   const report: Progress = (progress, stage) => {
     void chrome.runtime
@@ -793,13 +828,13 @@ async function handle(message: Record<string, unknown>): Promise<unknown> {
     case "ts:engine:translate": {
       const pair = message.pair as Pair;
       const text = String(message.text ?? "");
-      if (engine === "transformers") return translateTransformers(pair, text);
+      if (engine === "transformers") return translateTransformers(pair, text, model);
       return bergamot.translate(pair, text);
     }
     case "ts:engine:download": {
       const engineKind = engine === "transformers" ? "transformers" : "bergamot";
       if (engineKind === "transformers") {
-        await downloadModel(report);
+        await downloadModel(model, report);
         return { downloaded: true };
       }
       const dirs = Array.isArray(message.dirs) ? (message.dirs as string[]) : [];
@@ -818,10 +853,21 @@ async function handle(message: Record<string, unknown>): Promise<unknown> {
       await loadRegistry();
       return (await storeGet([DIRS_KEY]))[DIRS_KEY] ?? [];
     case "ts:engine:warm":
-      await warmTransformers();
-      return { warm: tfWarmed };
+      await warmTransformers(model);
+      return { warm: tfWarmed && tfActiveModel === model };
+    case "ts:engine:model-status": {
+      const downloaded = await tfModelCached(model);
+      const device = downloaded
+        ? tfActiveModel === model
+          ? (tfPipelineDevice ?? undefined)
+          : (await hasWebgpu())
+            ? "webgpu"
+            : "wasm"
+        : undefined;
+      return { downloaded, device };
+    }
     case "ts:engine:status":
-      await verifyAll();
+      await verifyAll(model);
       return {
         downloaded: await readState(),
         webgpu: await hasWebgpu(),
@@ -833,6 +879,7 @@ async function handle(message: Record<string, unknown>): Promise<unknown> {
       const keep = message.keep as EngineKind | undefined;
       if (keep !== "bergamot") bergamot.terminate();
       if (keep !== "transformers") disposeTransformers();
+      else if (tfActiveModel && tfActiveModel !== model) disposeTransformers();
       return { ok: true };
     }
     default:
@@ -850,4 +897,4 @@ chrome.runtime.onMessage.addListener((message: unknown, _sender, reply) => {
   return true;
 });
 
-void verifyAll().catch(() => undefined);
+void verifyAll(DEFAULT_MODEL).catch(() => undefined);

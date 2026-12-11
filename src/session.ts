@@ -24,7 +24,11 @@ export function countryFromText(text: string): string | null {
 }
 
 export function isMatchNote(text: string): boolean {
-  return /connected\.\s*say hi/i.test(text) || /stranger from/i.test(text);
+  return (
+    /connected\.\s*say hi/i.test(text) ||
+    /stranger from/i.test(text) ||
+    /connected to a stranger in/i.test(text)
+  );
 }
 
 export function isPeerLeftNote(text: string): boolean {

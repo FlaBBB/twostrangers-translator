@@ -63,6 +63,7 @@ const FORWARD = new Set([
   "ts:engine:download",
   "ts:engine:delete",
   "ts:engine:status",
+  "ts:engine:model-status",
   "ts:engine:registry",
   "ts:engine:unload",
   "ts:engine:warm",

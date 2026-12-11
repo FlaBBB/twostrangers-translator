@@ -61,6 +61,18 @@ describe("mandatory pre-download gate", () => {
     expect(await engine.availability({ from: "ja", to: "id" })).toBe("available");
   });
 
+  test("the 600M and 1.3B gates are independent", async () => {
+    const engine = fake({ engine: "transformers", downloadable: true });
+    await engine.downloadModel();
+    expect(await engine.availability({ from: "ja", to: "en" })).toBe("available");
+    engine.setModel("1.3b");
+    expect(await engine.availability({ from: "ja", to: "en" })).toBe("downloadable");
+    await engine.downloadModel();
+    expect(await engine.availability({ from: "ja", to: "en" })).toBe("available");
+    engine.setModel("600m");
+    expect(await engine.availability({ from: "ja", to: "en" })).toBe("available");
+  });
+
   test("an available engine translates without a download", async () => {
     const engine = fake({ translate: { hi: "hello" } });
     expect(await engine.availability({ from: "en", to: "id" })).toBe("available");

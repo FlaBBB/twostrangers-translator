@@ -1,6 +1,12 @@
 import { bergamotBothDirectionsFor, bergamotDirectionsFor } from "./languages";
-import { EMPTY_DOWNLOADED, parseDownloadedState, type DownloadedState } from "./readiness";
-import type { EngineKind } from "./settings";
+import {
+  EMPTY_DOWNLOADED,
+  parseDownloadedState,
+  parseTfModelStates,
+  stateForModel,
+  type DownloadedState,
+} from "./readiness";
+import type { EngineKind, NllbModel } from "./settings";
 
 export type Pair = { from: string; to: string };
 export type Detection = { lang: string; conf: number };
@@ -16,7 +22,9 @@ export interface Engine {
 /** The options page needs more than the content script does. */
 export interface EngineManager extends Engine {
   kind: EngineKind;
+  model: NllbModel;
   setKind(kind: EngineKind): void;
+  setModel(model: NllbModel): void;
   listDirs(): Promise<string[]>;
   downloadDirs(dirs: string[], onProgress?: (p: number) => void): Promise<void>;
   deleteDirs(dirs: string[]): Promise<void>;
@@ -89,13 +97,15 @@ async function send<T>(message: Record<string, unknown>): Promise<T> {
  */
 export class OffscreenEngine implements EngineManager {
   kind: EngineKind;
+  model: NllbModel;
   private state: DownloadedState = EMPTY_DOWNLOADED;
   private supported: string[] = [];
   private loading: Promise<void>;
   private progress = new Map<number, (progress: number) => void>();
 
-  constructor(kind: EngineKind = "bergamot") {
+  constructor(kind: EngineKind = "bergamot", model: NllbModel = "600m") {
     this.kind = kind;
+    this.model = model;
     this.loading = this.refresh();
     if (typeof chrome !== "undefined" && chrome.storage?.onChanged) {
       chrome.storage.onChanged.addListener(() => {
@@ -117,13 +127,32 @@ export class OffscreenEngine implements EngineManager {
     this.kind = kind;
   }
 
+  setModel(model: NllbModel) {
+    if (this.model === model) return;
+    this.model = model;
+    this.loading = this.refresh();
+  }
+
   async refresh(): Promise<void> {
     try {
       const stored = (await chrome.storage.local.get([
         "tsDownloadedState",
         "tsBergamotDirs",
-      ])) as { tsDownloadedState?: unknown; tsBergamotDirs?: unknown };
-      this.state = parseDownloadedState(stored.tsDownloadedState);
+        "tsTfModels",
+      ])) as {
+        tsDownloadedState?: unknown;
+        tsBergamotDirs?: unknown;
+        tsTfModels?: unknown;
+      };
+      const parsed = parseDownloadedState(stored.tsDownloadedState);
+      this.state = {
+        ...parsed,
+        transformers: stateForModel(
+          parseTfModelStates(stored.tsTfModels),
+          this.model,
+          parsed.transformers,
+        ),
+      };
       this.supported = Array.isArray(stored.tsBergamotDirs)
         ? stored.tsBergamotDirs.filter((dir): dir is string => typeof dir === "string")
         : [];
@@ -166,7 +195,13 @@ export class OffscreenEngine implements EngineManager {
   }
 
   async translate(pair: Pair, text: string): Promise<string> {
-    return send<string>({ type: "ts:engine:translate", engine: this.kind, pair, text });
+    return send<string>({
+      type: "ts:engine:translate",
+      engine: this.kind,
+      model: this.model,
+      pair,
+      text,
+    });
   }
 
   async downloadDirs(dirs: string[], onProgress?: (p: number) => void): Promise<void> {
@@ -184,6 +219,7 @@ export class OffscreenEngine implements EngineManager {
     await this.runDownload(onProgress, (id) => ({
       type: "ts:engine:download",
       engine: "transformers",
+      model: this.model,
       id,
     }));
     await this.refresh();
@@ -209,7 +245,7 @@ export class OffscreenEngine implements EngineManager {
   }
 
   async deleteModel(): Promise<void> {
-    await send<unknown>({ type: "ts:engine:delete", engine: "transformers" });
+    await send<unknown>({ type: "ts:engine:delete", engine: "transformers", model: this.model });
     await this.refresh();
   }
 
@@ -236,12 +272,24 @@ export class OffscreenEngine implements EngineManager {
 
   async downloaded(): Promise<DownloadedState> {
     await this.refresh();
+    if (this.kind === "transformers") {
+      try {
+        const status = await send<{
+          downloaded: boolean;
+          device?: "webgpu" | "wasm";
+          bytes?: number;
+        }>({ type: "ts:engine:model-status", model: this.model });
+        this.state = { ...this.state, transformers: status };
+      } catch {
+        /* the map in local storage is still the best available answer */
+      }
+    }
     return this.state;
   }
 
   async unload(): Promise<void> {
     try {
-      await send<unknown>({ type: "ts:engine:unload", keep: this.kind });
+      await send<unknown>({ type: "ts:engine:unload", keep: this.kind, model: this.model });
     } catch {
       /* the offscreen document may not exist yet */
     }
@@ -249,7 +297,7 @@ export class OffscreenEngine implements EngineManager {
 
   async warm(): Promise<void> {
     try {
-      await send<unknown>({ type: "ts:engine:warm" });
+      await send<unknown>({ type: "ts:engine:warm", model: this.model });
     } catch {
       /* warm-up is optional; the first translate will retry */
     }
@@ -266,12 +314,14 @@ type FakeConfig = {
   downloadable?: boolean;
   notDownloaded?: boolean | string[];
   engine?: EngineKind;
+  model?: NllbModel;
   webgpu?: boolean;
   supportedDirs?: string[];
 };
 
 export class FakeEngine implements EngineManager {
   kind: EngineKind;
+  model: NllbModel;
   private config: FakeConfig;
   private prepared = new Set<string>();
 
@@ -282,10 +332,19 @@ export class FakeEngine implements EngineManager {
       this.config = {};
     }
     this.kind = this.config.engine === "transformers" ? "transformers" : "bergamot";
+    this.model = this.config.model === "1.3b" ? "1.3b" : "600m";
   }
 
   setKind(kind: EngineKind) {
     this.kind = kind;
+  }
+
+  setModel(model: NllbModel) {
+    this.model = model;
+  }
+
+  private modelKey(): string {
+    return `model:${this.model}`;
   }
 
   async detect(text: string): Promise<Detection | null> {
@@ -298,7 +357,7 @@ export class FakeEngine implements EngineManager {
   }
 
   private dirsFor(pair: Pair): string[] {
-    return this.kind === "transformers" ? ["model"] : bergamotDirectionsFor(pair);
+    return this.kind === "transformers" ? [this.modelKey()] : bergamotDirectionsFor(pair);
   }
 
   private missingDirs(pair: Pair): string[] {
@@ -317,7 +376,7 @@ export class FakeEngine implements EngineManager {
   }
 
   async prepare(pair: Pair, onProgress?: (p: number) => void): Promise<void> {
-    const dirs = this.kind === "transformers" ? ["model"] : bergamotBothDirectionsFor(pair);
+    const dirs = this.kind === "transformers" ? [this.modelKey()] : bergamotBothDirectionsFor(pair);
     await this.downloadDirs(dirs, onProgress);
   }
 
@@ -347,11 +406,11 @@ export class FakeEngine implements EngineManager {
   }
 
   async downloadModel(onProgress?: (p: number) => void): Promise<void> {
-    await this.downloadDirs(["model"], onProgress);
+    await this.downloadDirs([this.modelKey()], onProgress);
   }
 
   async deleteModel(): Promise<void> {
-    this.prepared.delete("model");
+    this.prepared.delete(this.modelKey());
   }
 
   async listDirs(): Promise<string[]> {
@@ -367,10 +426,13 @@ export class FakeEngine implements EngineManager {
   }
 
   async downloaded(): Promise<DownloadedState> {
-    const dirs = [...this.prepared].filter((dir) => dir !== "model");
+    const dirs = [...this.prepared].filter((dir) => !dir.startsWith("model:"));
     return {
       bergamot: { dirs },
-      transformers: { downloaded: this.prepared.has("model"), device: this.config.webgpu ? "webgpu" : "wasm" },
+      transformers: {
+        downloaded: this.prepared.has(this.modelKey()),
+        device: this.config.webgpu ? "webgpu" : "wasm",
+      },
     };
   }
 
@@ -380,12 +442,15 @@ export class FakeEngine implements EngineManager {
 }
 
 /** Test mode is a page-local flag, so E2E can swap engines without touching the extension. */
-export function createEngine(kind: EngineKind = "bergamot"): EngineManager {
+export function createEngine(
+  kind: EngineKind = "bergamot",
+  model: NllbModel = "600m",
+): EngineManager {
   try {
     return localStorage.getItem("ts:fake") !== null
       ? new FakeEngine()
-      : new OffscreenEngine(kind);
+      : new OffscreenEngine(kind, model);
   } catch {
-    return new OffscreenEngine(kind);
+    return new OffscreenEngine(kind, model);
   }
 }

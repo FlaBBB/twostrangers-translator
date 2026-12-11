@@ -2,15 +2,16 @@
 // the only file that should change when a class name moves.
 
 export const SELECTORS = {
-  // The site has renamed ids before; the shell class is the stable fallback.
-  thread: "#thread, .chat-shell .thread, main.thread",
+  // Old /chat shell and the newer full-page chat on the landing page.
+  thread: "#thread, .chat-shell .thread, main.thread, .chat-page, main.chat",
   message: ".msg",
   bubble: ".bubble",
-  system: ".sys",
+  system: ".sys, .msg--end",
+  peer: ".chat-page .bar .peer, .bar .peer, .peer",
   time: ".time",
-  next: "#nextBtn, .chat-actions .btn",
-  input: "#input, #composer textarea",
-  composer: "#composer",
+  next: "#nextBtn, .chat-actions .btn, .btn-next",
+  input: "#input, #composer textarea, .composer__input, .composer input",
+  composer: "#composer, .composer",
 } as const;
 
 export function findThread(root: ParentNode = document): HTMLElement | null {
@@ -22,13 +23,14 @@ export function findMessages(thread: ParentNode): HTMLElement[] {
 }
 
 export function sideOf(row: Element): "me" | "them" | null {
-  if (row.classList.contains("me")) return "me";
-  if (row.classList.contains("them")) return "them";
+  if (row.classList.contains("me") || row.classList.contains("msg--me")) return "me";
+  if (row.classList.contains("them") || row.classList.contains("msg--them")) return "them";
   return null;
 }
 
 export function bubbleOf(row: Element): HTMLElement | null {
-  return row.querySelector<HTMLElement>(SELECTORS.bubble);
+  // The newer UI puts the text directly in the .msg element.
+  return row.querySelector<HTMLElement>(SELECTORS.bubble) ?? (row as HTMLElement);
 }
 
 export function systemTextOf(node: Element): string | null {
@@ -42,6 +44,8 @@ export function looksLikeChat(root: ParentNode = document): boolean {
   return thread.childElementCount === 0 || thread.querySelector(SELECTORS.message) !== null;
 }
 
-export function findInput(root: ParentNode = document): HTMLTextAreaElement | null {
-  return root.querySelector<HTMLTextAreaElement>(SELECTORS.input);
+export function findInput(
+  root: ParentNode = document,
+): HTMLInputElement | HTMLTextAreaElement | null {
+  return root.querySelector<HTMLInputElement | HTMLTextAreaElement>(SELECTORS.input);
 }
