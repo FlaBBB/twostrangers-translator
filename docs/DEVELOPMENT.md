@@ -116,18 +116,21 @@ The repository has a release workflow at `.github/workflows/release.yml`. It run
 
 The workflow does not run live-site tests because the live smoke test depends on the third-party site and can be affected by bot protection.
 
-### Publishing the first release
+### Publishing a release
 
-After the documentation and release workflow are reviewed and pushed:
+`v0.1.0` is the current public GitHub release. For the next release:
+
+1. Update the version in `package.json` and `src/manifest.json`.
+2. Update `CHANGELOG.md`, the README release badge, and any install filenames.
+3. Run the tests and commit the changes.
+4. Create and push the matching tag:
 
 ```bash
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.2.0
+git push origin v0.2.0
 ```
 
-The tag must be created only after the version in `package.json` and `src/manifest.json` is `0.1.0`. Do not create the tag or publish a release until the repository is ready for users. The GitHub Release is created by the workflow; it is not created manually.
-
-Once the release exists, update the README warning in the Install section and change the pre-release badge to the released version. The release ZIP is the beginner installation path; source builds remain for developers.
+The tag must match `v` + the `package.json` version. The release workflow creates the GitHub Release and attaches the ZIP/checksum; it is not created manually. The release ZIP is the beginner installation path; source builds remain for developers.
 
 ## User documentation
 

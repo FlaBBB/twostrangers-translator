@@ -38,7 +38,7 @@ The extension is not published on the Chrome Web Store. Chrome requires Develope
 
 ### Is there a prebuilt download?
 
-Not yet. The repository is prepared for a first `v0.1.0` release, but no public ZIP has been published. The [Releases page](https://github.com/FlaBBB/twostrangers-translator/releases) will show the ZIP when it is available.
+Yes. Download the latest ZIP from [GitHub Releases](https://github.com/FlaBBB/twostrangers-translator/releases/latest). The first release is `v0.1.0`; it includes the ZIP and a SHA-256 checksum file. The extension is not on the Chrome Web Store, so installation still uses Developer Mode.
 
 ### Can I use it without downloading a model?
 

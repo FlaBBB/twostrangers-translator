@@ -14,7 +14,7 @@
   <a href="https://developer.chrome.com/docs/extensions/develop/migrate/what-is-mv3"><img src="https://img.shields.io/badge/manifest-v3-1f6feb?style=flat-square" alt="Manifest V3" /></a>
   <img src="https://img.shields.io/badge/chrome-111%2B-4285F4?style=flat-square" alt="Chrome 111+" />
   <img src="https://img.shields.io/badge/privacy-on--device-0f6b5f?style=flat-square" alt="On-device translation" />
-  <img src="https://img.shields.io/badge/status-pre--release%200.1.0-d97706?style=flat-square" alt="Pre-release 0.1.0" />
+  <img src="https://img.shields.io/badge/release-v0.1.0-2ea44f?style=flat-square" alt="Release v0.1.0" />
 </p>
 
 <p align="center">
@@ -88,14 +88,14 @@ Only desktop Chrome/Chromium is part of the supported test target. Do not instal
 
 ## Install
 
-> [!WARNING]
-> **The prebuilt release is not available yet.** The repository has a release workflow ready, but no `v0.1.0` release has been published. The Releases page will show no downloadable ZIP until the maintainer publishes it. Until then, use the developer build in the [source build](#build-from-source) details below.
+> [!TIP]
+> **v0.1.0 is available.** Download the ZIP from the Releases page. The release also includes a SHA-256 checksum for advanced users.
 
-### Install from the ZIP (recommended once published)
+### Install from the latest ZIP (recommended)
 
 You do **not** need Bun, Node.js, a terminal, or the source code for this method.
 
-1. Open the [GitHub Releases page](https://github.com/FlaBBB/twostrangers-translator/releases).
+1. Open the [latest GitHub Release](https://github.com/FlaBBB/twostrangers-translator/releases/latest).
 2. Download the latest `twostrangers-translator-vX.Y.Z.zip` file.
 3. Extract the ZIP into a normal folder. Do not select the ZIP file itself; extract it first.
 4. Open `chrome://extensions` in Chrome.
@@ -301,7 +301,7 @@ Technical privacy details: [SECURITY.md](SECURITY.md) · [Architecture](docs/ARC
 
 ## Project status
 
-**Pre-release 0.1.0.** The source and documentation are ready for a first release. The prebuilt ZIP is not published yet. The site is third-party and its layout can change; the extension does not claim to be official.
+**v0.1.0 is released.** The ZIP and SHA-256 checksum are available on [GitHub Releases](https://github.com/FlaBBB/twostrangers-translator/releases/latest). The extension is not on the Chrome Web Store. The site is third-party and its layout can change; the extension does not claim to be official.
 
 If you want to help, start with [CONTRIBUTING.md](CONTRIBUTING.md). If you find a privacy or security problem, use [SECURITY.md](SECURITY.md) instead of a public issue.
 

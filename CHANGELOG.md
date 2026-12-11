@@ -17,7 +17,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [0.1.0] - 2026-12-11
 
-This is the initial source version. No public Chrome Web Store listing or downloadable release was published on this date.
+Initial public GitHub release, distributed as a ZIP on GitHub Releases. The extension is not listed on the Chrome Web Store.
 
 ### Added
 
@@ -37,6 +37,6 @@ This is the initial source version. No public Chrome Web Store listing or downlo
 ### Known limitations
 
 - Chrome/Chromium desktop only; Firefox, Safari, and mobile browsers are not supported.
-- No Chrome Web Store listing or prebuilt public release yet.
+- No Chrome Web Store listing yet; the GitHub ZIP is the current installation path.
 - 1.3B quality is opt-in and never selected automatically.
 - Bergamot language availability varies by direction.
