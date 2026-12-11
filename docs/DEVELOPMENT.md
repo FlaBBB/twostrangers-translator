@@ -36,7 +36,7 @@ The unpacked extension is around **90 MB** before model downloads. Downloaded mo
 | `bun run shot:social` | Render `design/github-social-preview.png` at 1280×640. |
 | `bun run zip` | Package `dist/` as `twostrangers-translator.zip`. |
 
-Current expected status: **114 unit, 106 browser, 8 live**. The detailed matrix and latest results are in [TEST-REPORT.md](../TEST-REPORT.md).
+Current expected status: **114 unit, 124 browser, 8 live**. The detailed matrix and latest results are in [TEST-REPORT.md](../TEST-REPORT.md).
 
 ## Testing notes
 
@@ -118,7 +118,7 @@ The workflow does not run live-site tests because the live smoke test depends on
 
 ### Publishing a release
 
-`v0.1.0` is the current public GitHub release. For the next release:
+`v0.2.0` is the current public GitHub release. For the next release:
 
 1. Update the version in `package.json` and `src/manifest.json`.
 2. Update `CHANGELOG.md`, the README release badge, and any install filenames.

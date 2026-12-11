@@ -93,7 +93,7 @@ const messages: Record<string, string> = {
   "No WebGPU detected — CPU mode is active.": "WebGPU가 감지되지 않아 CPU 모드로 실행 중입니다.",
   "No WebGPU — 1.3B works on CPU but is much slower. 600M is the safer default.": "WebGPU 없음 — 1.3B은 CPU에서도 작동하지만 훨씬 느립니다. 600M이 더 안전한 기본값입니다.",
   "No WebGPU — 600M is the right default for this machine.": "WebGPU 없음 — 이 기기에는 600M이 적합한 기본값입니다.",
-  "Not affiliated with TwoStrangers · v0.1.0": "TwoStrangers와 제휴 관계 없음 · v0.1.0",
+  "Not affiliated with TwoStrangers · v0.2.0": "TwoStrangers와 제휴 관계 없음 · v0.2.0",
   "Not available": "사용 불가",
   "Not downloaded": "다운로드되지 않음",
   "Nothing is excluded, so captions start On in every new chat.": "제외된 항목이 없어 모든 새 채팅에서 캡션이 켜진 상태로 시작합니다.",

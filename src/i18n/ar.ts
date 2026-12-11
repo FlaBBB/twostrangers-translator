@@ -93,7 +93,7 @@ const messages: Record<string, string> = {
   "No WebGPU detected — CPU mode is active.": "لم يُكتشف WebGPU — وضع CPU مفعّل.",
   "No WebGPU — 1.3B works on CPU but is much slower. 600M is the safer default.": "لا يوجد WebGPU — يعمل 1.3B على CPU لكنه أبطأ بكثير. 600M هو الافتراضي الأكثر أمانًا.",
   "No WebGPU — 600M is the right default for this machine.": "لا يوجد WebGPU — 600M هو الافتراضي المناسب لهذا الجهاز.",
-  "Not affiliated with TwoStrangers · v0.1.0": "غير تابع لـTwoStrangers · v0.1.0",
+  "Not affiliated with TwoStrangers · v0.2.0": "غير تابع لـTwoStrangers · v0.2.0",
   "Not available": "غير متاح",
   "Not downloaded": "غير منزَّل",
   "Nothing is excluded, so captions start On in every new chat.": "لا شيء مستبعد، لذا تبدأ الترجمة النصية مفعّلة في كل دردشة جديدة.",

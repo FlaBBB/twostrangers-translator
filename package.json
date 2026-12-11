@@ -1,6 +1,6 @@
 {
   "name": "twostrangers-translator",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Local Bergamot and Transformers.js captions for TwoStrangers. Chat data stays in the browser; models download only on request.",

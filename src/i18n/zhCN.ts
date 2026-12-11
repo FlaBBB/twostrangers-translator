@@ -93,7 +93,7 @@ const messages: Record<string, string> = {
   "No WebGPU detected — CPU mode is active.": "未检测到 WebGPU——当前使用 CPU 模式。",
   "No WebGPU — 1.3B works on CPU but is much slower. 600M is the safer default.": "无 WebGPU——1.3B 可在 CPU 上运行，但速度慢得多。600M 是更稳妥的默认选择。",
   "No WebGPU — 600M is the right default for this machine.": "无 WebGPU——600M 是此机器的合适默认选择。",
-  "Not affiliated with TwoStrangers · v0.1.0": "与 TwoStrangers 无关联 · v0.1.0",
+  "Not affiliated with TwoStrangers · v0.2.0": "与 TwoStrangers 无关联 · v0.2.0",
   "Not available": "不可用",
   "Not downloaded": "未下载",
   "Nothing is excluded, so captions start On in every new chat.": "未排除任何内容，因此每个新聊天的字幕默认开启。",

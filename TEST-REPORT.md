@@ -4,7 +4,7 @@
 
 Latest local verification run for the built extension.
 
-Date: 2026-12-11. Build: `dist/` from `bun run build`.
+Date: 2026-12-12. Build: `dist/` from `bun run build`.
 
 ## Environment
 
@@ -22,7 +22,7 @@ Chrome 151 stable ignores `--load-extension`, so extension-loading tests use Pla
 | Suite | Command | Result |
 |---|---|---|
 | Unit | `bun run test` | **114 passed** |
-| Browser E2E | `bun run test:e2e` | **106 passed** |
+| Browser E2E | `bun run test:e2e` | **124 passed** |
 | Live smoke | `bun run test:live` | **8 passed** |
 
 ### Unit coverage
@@ -62,6 +62,7 @@ Chrome 151 stable ignores `--load-extension`, so extension-loading tests use Pla
 11c. The settings switch hides the toolbar live and restores it.
 12. Options: interface language selector (Indonesian translation and LTR, Arabic RTL, back to English); both engine cards; warning before any download; WebGPU requirement copy and live badge; packs listed as not downloaded; one bulk **Download N packs** (both directions) flips the banner to `Ready`; **Test translation** runs locally; switching to Transformers.js shows the model warning and a fake model download flips it to `Ready` with a device badge; the **600M default / 1.3B higher-quality** choice is independent, persists, and each has its own download gate; switching back restores Bergamot; multiline settings copy is localized, not only short labels. Changing the caption rules to Only Japan narrows the pack list to one language and two packs; Clear cache makes both directions missing again; unavailable directions do not block the batch. Country picker still opens upward, filters while typing, adds a language's countries as tags, removes tags with ×, and adds a single country.
 13. No console or page errors across the run.
+14. Onboarding reopens from **Setup guide**, keeps its place after an interface-language change, and continues to the next step; the toolbar exposes a labelled **Translate** action, an icon-only **Swap** control with matching heights, and an Enter shortcut hint.
 
 ## Manual real-engine validation
 

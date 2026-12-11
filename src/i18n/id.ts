@@ -93,7 +93,7 @@ const messages: Record<string, string> = {
   "No WebGPU detected — CPU mode is active.": "WebGPU tidak terdeteksi — mode CPU aktif.",
   "No WebGPU — 1.3B works on CPU but is much slower. 600M is the safer default.": "Tanpa WebGPU — 1.3B berjalan di CPU tetapi jauh lebih lambat. 600M adalah bawaan yang lebih aman.",
   "No WebGPU — 600M is the right default for this machine.": "Tanpa WebGPU — 600M adalah bawaan yang tepat untuk mesin ini.",
-  "Not affiliated with TwoStrangers · v0.1.0": "Tidak berafiliasi dengan TwoStrangers · v0.1.0",
+  "Not affiliated with TwoStrangers · v0.2.0": "Tidak berafiliasi dengan TwoStrangers · v0.2.0",
   "Not available": "Tidak tersedia",
   "Not downloaded": "Belum diunduh",
   "Nothing is excluded, so captions start On in every new chat.": "Tidak ada yang dikecualikan, jadi takarir dimulai Aktif di setiap obrolan baru.",

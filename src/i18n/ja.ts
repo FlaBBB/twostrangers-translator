@@ -93,7 +93,7 @@ const messages: Record<string, string> = {
   "No WebGPU detected — CPU mode is active.": "WebGPUが検出されませんでした — CPUモードで動作中です。",
   "No WebGPU — 1.3B works on CPU but is much slower. 600M is the safer default.": "WebGPUなし — 1.3BはCPUでも動作しますが、大幅に遅くなります。600Mが安全なデフォルトです。",
   "No WebGPU — 600M is the right default for this machine.": "WebGPUなし — このマシンには600Mが適切なデフォルトです。",
-  "Not affiliated with TwoStrangers · v0.1.0": "TwoStrangersとは提携していません · v0.1.0",
+  "Not affiliated with TwoStrangers · v0.2.0": "TwoStrangersとは提携していません · v0.2.0",
   "Not available": "利用できません",
   "Not downloaded": "未ダウンロード",
   "Nothing is excluded, so captions start On in every new chat.": "何も除外されていないため、新しいチャットでは字幕がオンで始まります。",

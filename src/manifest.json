@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Caption Translator for TwoStrangers",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Adds a translated caption under each incoming TwoStrangers message. Bergamot or Transformers.js run locally: no accounts, no chat data leaves the browser.",
   "minimum_chrome_version": "111",
   "permissions": [

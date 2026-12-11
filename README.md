@@ -14,7 +14,7 @@
   <a href="https://developer.chrome.com/docs/extensions/develop/migrate/what-is-mv3"><img src="https://img.shields.io/badge/manifest-v3-1f6feb?style=flat-square" alt="Manifest V3" /></a>
   <img src="https://img.shields.io/badge/chrome-111%2B-4285F4?style=flat-square" alt="Chrome 111+" />
   <img src="https://img.shields.io/badge/privacy-on--device-0f6b5f?style=flat-square" alt="On-device translation" />
-  <img src="https://img.shields.io/badge/release-v0.1.0-2ea44f?style=flat-square" alt="Release v0.1.0" />
+  <img src="https://img.shields.io/badge/release-v0.2.0-2ea44f?style=flat-square" alt="Release v0.2.0" />
 </p>
 
 <p align="center">
@@ -93,20 +93,20 @@ Settings keeps the same choices in plain language: **What you read**, **Download
 ## Install
 
 > [!TIP]
-> **v0.1.0 is available.** Download the ZIP from the Releases page. The release includes a SHA-256 checksum.
+> **v0.2.0 is available.** Download the ZIP from the Releases page. The release includes a SHA-256 checksum.
 
 ### Install from the latest ZIP (recommended)
 
 You do **not** need Bun, Node.js, a terminal, or the source code for this method.
 
 1. Open the [latest GitHub Release](https://github.com/FlaBBB/twostrangers-translator/releases/latest).
-2. Download the latest `twostrangers-translator-vX.Y.Z.zip` file.
-3. Extract the ZIP to a folder. Do not select the ZIP itself.
-4. Open `chrome://extensions` in Chrome.
-5. Turn on **Developer mode** in the top-right corner.
-6. Click **Load unpacked**.
-7. Select the extracted folder that contains `manifest.json`, not its parent.
-8. Open [twostrangers.pages.dev/chat](https://twostrangers.pages.dev/chat). Refresh the page if it was already open.
+2. Download the latest `twostrangers-translator-vX.Y.Z.zip`.
+3. Open `chrome://extensions` in Chrome.
+4. Turn on **Developer mode** in the top-right corner.
+5. Load the extension:
+   - Drag the ZIP onto the page, or
+   - Extract the ZIP to a folder, click **Load unpacked**, and select the folder containing `manifest.json`, not its parent.
+6. Open [twostrangers.pages.dev/chat](https://twostrangers.pages.dev/chat). Refresh the page if it was already open.
 
 Developer Mode is required because the extension is not distributed through the Chrome Web Store.
 
@@ -314,7 +314,7 @@ Technical privacy details: [SECURITY.md](SECURITY.md) · [Architecture](docs/ARC
 
 ## Project status
 
-**v0.1.0 is released** on [GitHub Releases](https://github.com/FlaBBB/twostrangers-translator/releases/latest). The extension is not on the Chrome Web Store. The site is third-party and its layout can change.
+**v0.2.0 is released** on [GitHub Releases](https://github.com/FlaBBB/twostrangers-translator/releases/latest). The extension is not on the Chrome Web Store. The site is third-party and its layout can change.
 
 If you want to help, start with [CONTRIBUTING.md](CONTRIBUTING.md). If you find a privacy or security problem, use [SECURITY.md](SECURITY.md) instead of a public issue.
 
