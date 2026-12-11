@@ -1,7 +1,7 @@
 import { makeDraggable } from "./drag";
 import type { EngineManager } from "./engine";
 import { tr } from "./i18n";
-import { targetsFor } from "./languages";
+import { languageName, targetsFor } from "./languages";
 import { uiDirection, type UiLanguage } from "./locale";
 
 export type BarDefaults = { from: string; to: string; peer?: boolean };
@@ -56,7 +56,7 @@ const STYLE = `
 .title { font-weight: 600; font-size: 13px; letter-spacing: 0.01em; }
 
 .close {
-  all: unset; display: grid; place-items: center; width: 26px; height: 26px;
+  all: unset; display: grid; place-items: center; width: 30px; height: 30px;
   margin-left: auto;
   border-radius: 7px; cursor: pointer; color: var(--muted);
 }
@@ -66,37 +66,39 @@ const STYLE = `
 .body { padding: 12px 14px 14px; }
 .row { display: flex; align-items: end; gap: 8px; }
 .field { flex: 1; min-width: 0; }
-.field > span { display: block; color: var(--muted); font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 4px; }
+.field > span { display: block; color: var(--muted); font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; margin-bottom: 5px; }
 select, textarea {
   width: 100%; font: inherit; color: var(--ink); background: var(--surface);
   border: 1px solid var(--line); border-radius: 9px; padding: 7px 9px;
 }
 select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent; }
 .swap {
-  all: unset; display: grid; place-items: center; width: 34px; height: 34px;
+  all: unset; display: grid; place-items: center; height: 36px; padding: 0 10px;
   border: 1px solid var(--line); border-radius: 9px; cursor: pointer; color: var(--muted);
-  background: var(--surface);
+  background: var(--surface); font-size: 12px; font-weight: 600;
 }
 .swap:hover { color: var(--ink); background: rgba(34, 27, 19, 0.05); }
 .swap:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.swap svg { width: 16px; height: 16px; stroke: currentColor; stroke-width: 1.7; fill: none; stroke-linecap: round; stroke-linejoin: round; }
 textarea { margin-top: 10px; min-height: 68px; resize: vertical; }
-.actions { display: flex; gap: 8px; margin-top: 10px; }
+.hint { margin: 6px 0 0; color: var(--muted); font-size: 11px; line-height: 1.4; }
+.actions { display: flex; gap: 8px; margin-top: 8px; }
 .primary {
-  all: unset; flex: 1; height: 34px; border-radius: 9px; cursor: pointer;
+  all: unset; flex: 1; height: 36px; border-radius: 9px; cursor: pointer;
   background: var(--accent); color: var(--accent-ink);
-  font-weight: 600; font-size: 12.5px; text-align: center;
+  font-weight: 600; font-size: 13px; text-align: center;
 }
 .primary:hover { background: #0c5a50; }
 .primary:active { transform: translateY(1px); }
 .primary:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .primary[disabled] { opacity: 0.55; cursor: default; transform: none; }
 .ghost {
-  all: unset; height: 34px; padding: 0 12px; border-radius: 9px; cursor: pointer;
+  all: unset; height: 36px; padding: 0 12px; border-radius: 9px; cursor: pointer;
   border: 1px solid var(--line); color: var(--ink); font-size: 12.5px;
   display: grid; place-items: center;
 }
 .ghost:hover { background: rgba(34, 27, 19, 0.05); }
+.ghost.insert { border-color: rgba(15, 107, 95, 0.35); color: var(--accent); }
+.ghost.insert:hover { background: rgba(15, 107, 95, 0.08); }
 .ghost:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .result {
   margin-top: 10px; min-height: 44px; padding: 9px 10px;
@@ -124,8 +126,6 @@ textarea { margin-top: 10px; min-height: 68px; resize: vertical; }
 }
 `;
 
-const ICON_SWAP =
-  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8h11l-3-3M17 16H6l3 3"/></svg>';
 const ICON_CLOSE =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 
@@ -167,12 +167,13 @@ export function createBar(options: BarOptions, initialLanguage: UiLanguage = "en
   const swap = document.createElement("button");
   swap.className = "swap";
   swap.type = "button";
-  swap.innerHTML = ICON_SWAP;
   fromField.append(fromLabel, fromSelect);
   toField.append(toLabel, toSelect);
   langRow.append(fromField, swap, toField);
 
   const text = document.createElement("textarea");
+  const hint = document.createElement("p");
+  hint.className = "hint";
 
   const actions = document.createElement("div");
   actions.className = "actions";
@@ -209,11 +210,11 @@ export function createBar(options: BarOptions, initialLanguage: UiLanguage = "en
   copy.className = "ghost";
   copy.type = "button";
   const insert = document.createElement("button");
-  insert.className = "ghost";
+  insert.className = "ghost insert";
   insert.type = "button";
-  resultActions.append(copy, insert);
+  resultActions.append(insert, copy);
 
-  body.append(langRow, text, actions, packWarn, result, resultActions);
+  body.append(langRow, text, hint, actions, packWarn, result, resultActions);
   panel.append(head, body);
   root.append(style, panel);
 
@@ -225,7 +226,9 @@ export function createBar(options: BarOptions, initialLanguage: UiLanguage = "en
   function rebuildLanguages(): void {
     const from = fromSelect.value;
     const to = toSelect.value;
-    const entries = targetsFor(language);
+    const entries = targetsFor(language)
+      .map(({ code }) => ({ code, label: languageName(code, language) }))
+      .sort((a, b) => a.label.localeCompare(b.label, language));
     for (const select of [fromSelect, toSelect]) {
       select.innerHTML = "";
       for (const { code, label } of entries) {
@@ -244,18 +247,24 @@ export function createBar(options: BarOptions, initialLanguage: UiLanguage = "en
     panel.setAttribute("aria-label", tr(language, "Translate a message"));
     title.textContent = tr(language, "Translate");
     close.setAttribute("aria-label", tr(language, "Close translator"));
+    close.title = tr(language, "Close translator");
     fromLabel.textContent = tr(language, "From");
     fromSelect.setAttribute("aria-label", tr(language, "Translate from"));
     toLabel.textContent = tr(language, "To");
     toSelect.setAttribute("aria-label", tr(language, "Translate to"));
+    swap.textContent = tr(language, "Swap");
     swap.setAttribute("aria-label", tr(language, "Swap languages"));
+    swap.title = tr(language, "Swap languages");
     text.placeholder = tr(language, "Type or paste a message");
     text.setAttribute("aria-label", tr(language, "Text to translate"));
+    hint.textContent = tr(language, "Enter to translate · Shift+Enter for a new line");
     go.textContent = tr(language, "Translate");
     packDownload.textContent = tr(language, "Download");
-    packSettings.textContent = tr(language, "Open Settings");
+    packSettings.textContent = tr(language, "Open settings");
     copy.textContent = tr(language, "Copy");
-    insert.textContent = tr(language, "Insert into chat");
+    insert.textContent = tr(language, "Insert");
+    insert.title = tr(language, "Insert into chat");
+    insert.setAttribute("aria-label", tr(language, "Insert into chat"));
     if (!lastResult) result.textContent = tr(language, "The translation appears here.");
   }
 
@@ -317,6 +326,7 @@ export function createBar(options: BarOptions, initialLanguage: UiLanguage = "en
   }
 
   async function run() {
+    if (go.disabled) return;
     const value = text.value.trim();
     if (!value) {
       setResult(tr(language, "Type something first."), "error");
@@ -430,7 +440,9 @@ export function createBar(options: BarOptions, initialLanguage: UiLanguage = "en
     persistLangs();
   });
   text.addEventListener("keydown", (event) => {
-    if ((event.metaKey || event.ctrlKey) && event.key === "Enter") void run();
+    if (event.key !== "Enter" || event.isComposing || event.shiftKey) return;
+    event.preventDefault();
+    void run();
   });
   go.addEventListener("click", () => void run());
   packSettings.addEventListener("click", () => options.onOpenSettings?.());
@@ -467,7 +479,7 @@ export function createBar(options: BarOptions, initialLanguage: UiLanguage = "en
     if (!lastResult) return;
     options.onInsert(lastResult);
     insert.textContent = tr(language, "Inserted");
-    setTimeout(() => (insert.textContent = tr(language, "Insert into chat")), 1200);
+    setTimeout(() => (insert.textContent = tr(language, "Insert")), 1200);
   });
 
   function persistLangs() {

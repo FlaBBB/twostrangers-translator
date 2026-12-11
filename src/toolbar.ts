@@ -22,12 +22,8 @@ export type ToolbarHandlers = {
 };
 
 const ICONS = {
-  captions:
-    '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="13" rx="3"/><path d="M7.5 10.5h6M7.5 13.5h4"/></svg>',
-  panel:
-    '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M14.5 5v14"/></svg>',
-  sliders:
-    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h9M18 8h1M5 16h3M12 16h7"/><circle cx="16" cy="8" r="2"/><circle cx="10" cy="16" r="2"/></svg>',
+  gear:
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 13.5a7.7 7.7 0 0 0 0-3l2-1.5-2-3.5-2.4 1a7.6 7.6 0 0 0-2.6-1.5L14 3h-4l-.4 2.5a7.6 7.6 0 0 0-2.6 1.5l-2.4-1-2 3.5 2 1.5a7.7 7.7 0 0 0 0 3l-2 1.5 2 3.5 2.4-1a7.6 7.6 0 0 0 2.6 1.5L10 21h4l.4-2.5a7.6 7.6 0 0 0 2.6-1.5l2.4 1 2-3.5-2-1.5Z"/></svg>',
   grip:
     '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6" cy="4" r="1"/><circle cx="10" cy="4" r="1"/><circle cx="6" cy="8" r="1"/><circle cx="10" cy="8" r="1"/><circle cx="6" cy="12" r="1"/><circle cx="10" cy="12" r="1"/></svg>',
   collapse:
@@ -75,8 +71,8 @@ button { all: unset; box-sizing: border-box; cursor: pointer; }
   display: flex; align-items: center; gap: 7px;
   height: 32px; padding: 0 10px 0 8px; border-radius: 9px;
 }
-.state:hover, .icon:hover { background: rgba(34, 27, 19, 0.06); }
-.state:active, .icon:active { transform: scale(0.97); }
+.state:hover, .icon:hover, .action:hover { background: rgba(34, 27, 19, 0.06); }
+.state:active, .icon:active, .action:active { transform: scale(0.97); }
 .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 .dot.off { background: #9a8d7d; }
 .dot.err { background: var(--danger); }
@@ -87,6 +83,11 @@ button { all: unset; box-sizing: border-box; cursor: pointer; }
   color: var(--ink);
 }
 .icon[aria-pressed="true"] { background: rgba(15, 107, 95, 0.1); color: var(--accent); }
+.action {
+  height: 32px; padding: 0 9px; border-radius: 9px;
+  color: var(--accent); font-weight: 650; font-size: 12px; letter-spacing: 0.01em;
+}
+.action[aria-pressed="true"] { background: rgba(15, 107, 95, 0.12); }
 .icon svg, .state svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .icon svg path, .icon svg rect, .state svg path, .state svg rect { vector-effect: non-scaling-stroke; }
 button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -101,6 +102,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .bar[data-collapsed="1"] { padding: 3px; border-radius: 50%; }
 .bar[data-collapsed="1"] .grip,
 .bar[data-collapsed="1"] .state,
+.bar[data-collapsed="1"] .action,
 .bar[data-collapsed="1"] .icon:not(.collapse),
 .bar[data-collapsed="1"] .setup { display: none; }
 .collapse .logo { display: none; width: 26px; height: 26px; border-radius: 7px; }
@@ -109,7 +111,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .bar[data-collapsed="1"] .collapse .logo { display: block; }
 [data-dragging="1"] { cursor: grabbing; }
 @media (prefers-reduced-motion: no-preference) {
-  .state, .icon, .setup { transition: background 140ms ease-out, transform 140ms ease-out; }
+  .state, .icon, .action, .setup { transition: background 140ms ease-out, transform 140ms ease-out; }
 }
 `;
 
@@ -124,9 +126,9 @@ export function createToolbar(handlers: ToolbarHandlers, initialLanguage: UiLang
   const bar = document.createElement("div");
   bar.className = "bar";
 
-  const grip = document.createElement("button");
+  const grip = document.createElement("span");
   grip.className = "grip";
-  grip.type = "button";
+  grip.setAttribute("aria-hidden", "true");
   grip.innerHTML = ICONS.grip;
 
   const state = document.createElement("button");
@@ -141,15 +143,15 @@ export function createToolbar(handlers: ToolbarHandlers, initialLanguage: UiLang
   state.append(dot, label, target);
 
   const openBar = document.createElement("button");
-  openBar.className = "icon";
+  openBar.className = "action";
   openBar.type = "button";
-  openBar.innerHTML = ICONS.panel;
+  openBar.textContent = "Translate";
   openBar.setAttribute("aria-pressed", "false");
 
   const settings = document.createElement("button");
   settings.className = "icon";
   settings.type = "button";
-  settings.innerHTML = ICONS.sliders;
+  settings.innerHTML = ICONS.gear;
 
   const setup = document.createElement("button");
   setup.className = "setup";
@@ -193,7 +195,7 @@ export function createToolbar(handlers: ToolbarHandlers, initialLanguage: UiLang
   function applyStatic() {
     host.dir = uiDirection(language);
     grip.title = tr(language, "Drag to move");
-    grip.setAttribute("aria-label", tr(language, "Move toolbar"));
+    openBar.textContent = tr(language, "Translate");
     openBar.title = tr(language, "Translate a message");
     openBar.setAttribute("aria-label", tr(language, "Open translation bar"));
     settings.title = tr(language, "Settings");
@@ -235,6 +237,7 @@ export function createToolbar(handlers: ToolbarHandlers, initialLanguage: UiLang
       target.textContent = "";
       state.title = next.notice!;
       dot.className = "dot err";
+      state.setAttribute("aria-pressed", "false");
     } else {
       state.disabled = !next.ready;
       label.textContent = next.ready ? modeLabel : tr(language, "No chat");
@@ -246,9 +249,18 @@ export function createToolbar(handlers: ToolbarHandlers, initialLanguage: UiLang
         : next.ready
           ? tr(language, "Captions: {mode}{where}. Click to switch On ↔ Off.", { mode: modeLabel, where })
           : tr(language, "Open a chat to turn captions on.");
+      state.setAttribute("aria-pressed", String(next.ready && next.mode === "on"));
     }
+    state.setAttribute("aria-label", state.title);
     setup.hidden = !next.setup;
     openBar.setAttribute("aria-pressed", String(next.barOpen));
+    openBar.title = next.barOpen
+      ? tr(language, "Close translator")
+      : tr(language, "Translate a message");
+    openBar.setAttribute(
+      "aria-label",
+      next.barOpen ? tr(language, "Close translator") : tr(language, "Open translation bar"),
+    );
   }
 
   applyStatic();

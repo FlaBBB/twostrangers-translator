@@ -301,5 +301,8 @@ const messages: Record<string, string> = {
   "Download higher-quality model": "Unduh model kualitas lebih tinggi",
   "Running on the processor": "Berjalan di prosesor",
   "Running on the graphics card": "Berjalan di kartu grafis",
+  "Swap": "Tukar",
+  "Insert": "Sisipkan",
+  "Enter to translate · Shift+Enter for a new line": "Tekan Enter untuk menerjemahkan · Shift+Enter untuk baris baru",
 };
 export default messages;

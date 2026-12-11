@@ -133,6 +133,10 @@ try {
   check("setup button hidden once onboarded", !(await page.locator(".ts-toolbar .setup").isVisible()));
   check("toolbar states the mode", (await page.locator(".ts-toolbar .label").textContent()) === "On");
   check("state enables once a chat mounts", !(await page.locator(".ts-toolbar .state").isDisabled()));
+  check(
+    "the manual translator is a labelled action",
+    (await page.locator(".ts-toolbar .action").textContent()) === "Translate",
+  );
 
   const [settingsPage] = await Promise.all([
     context.waitForEvent("page"),
@@ -443,13 +447,21 @@ try {
   const toValue = await page.locator('.ts-bar select[aria-label="Translate to"]').inputValue();
   check("bar defaults to my language → theirs", fromValue === "en" && toValue === "ja", `${fromValue}→${toValue}`);
   await page.locator(".ts-bar textarea").fill("Hello");
-  await page.locator(".ts-bar .actions .primary").click();
+  await page.locator(".ts-bar textarea").press("Enter");
   await page.waitForFunction(() => document.querySelector(".ts-bar").shadowRoot.querySelector(".result").textContent === "[ja] Hello");
+  check(
+    "Enter translates the manual message",
+    (await page.locator(".ts-bar .result").textContent()) === "[ja] Hello",
+  );
+  check(
+    "the manual translator explains the Enter shortcut",
+    ((await page.locator(".ts-bar .hint").textContent()) ?? "").includes("Enter"),
+  );
   check(
     "bar translates",
     (await page.locator(".ts-bar .result").textContent()) === "[ja] Hello",
   );
-  await page.locator(".ts-bar .ghost", { hasText: "Insert into chat" }).click();
+  await page.locator(".ts-bar .ghost", { hasText: "Insert" }).click();
   check("bar inserts into the composer", (await page.locator("#input").inputValue()) === "[ja] Hello");
 
   await page.locator(".ts-bar .close").click();

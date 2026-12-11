@@ -299,6 +299,9 @@ const messages: Record<string, string> = {
   "Download higher-quality model": "Descargar el modelo de mayor calidad",
   "Running on the processor": "Ejecutándose en el procesador",
   "Running on the graphics card": "Ejecutándose en la tarjeta gráfica",
+  "Swap": "Intercambiar",
+  "Insert": "Insertar",
+  "Enter to translate · Shift+Enter for a new line": "Pulsa Enter para traducir · Mayús+Enter para una línea nueva",
 };
 
 export default messages;
