@@ -10,6 +10,7 @@ export type BarOptions = {
   onInsert(text: string): void;
   onVisibility?(open: boolean): void;
   onOpenSettings?(): void;
+  onDownloaded?(): void;
 };
 
 const STYLE = `
@@ -243,13 +244,13 @@ export function createBar(options: BarOptions) {
 
   host.style.display = "none";
 
-  const stored = (() => {
+  function readStored(): BarDefaults | null {
     try {
       return JSON.parse(localStorage.getItem("ts:bar.langs") ?? "null") as BarDefaults | null;
     } catch {
       return null;
     }
-  })();
+  }
 
   let lastResult = "";
   let open = false;
@@ -267,6 +268,7 @@ export function createBar(options: BarOptions) {
   }
 
   function applyDefaults(force = false) {
+    const stored = readStored();
     const defaults = options.getDefaults();
     let from = stored?.from ?? defaults.from;
     let to = stored?.to ?? defaults.to;
@@ -337,12 +339,13 @@ export function createBar(options: BarOptions) {
 
       const translated = await withTimeout(
         options.engine.translate(pair, value),
-        60_000,
+        120_000,
         "translate",
       );
       setResult(translated, "done");
     } catch (error) {
-      if (String(error).includes("not downloaded")) {
+      const msg = String(error);
+      if (msg.includes("not downloaded") || msg.includes("MODEL_NOT_CACHED")) {
         result.hidden = true;
         const isModel = options.engine.kind === "transformers";
         setPackWarning(
@@ -356,6 +359,8 @@ export function createBar(options: BarOptions) {
             ? "Download 1.3B model"
             : "Download model"
           : "Download pack";
+      } else if (error instanceof Error && error.message === "translate") {
+        setResult("Translation timed out — the local model may still be loading. Try again.", "error");
       } else {
         setResult("Couldn't translate this pair. Try another language.", "error");
       }
@@ -423,6 +428,7 @@ export function createBar(options: BarOptions) {
       );
       pendingPair = null;
       setPackWarning(null);
+      options.onDownloaded?.();
       await run();
     } catch {
       packDownload.disabled = false;

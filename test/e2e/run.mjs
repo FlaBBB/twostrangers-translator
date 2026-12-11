@@ -167,6 +167,8 @@ try {
     .locator(".msg.them .ts-caption-host .text", { hasText: "Hello there" })
     .waitFor({ timeout: 8000 });
   check("caption downloads and translates in place", true);
+  await gateChat.locator(".ts-toolbar .label", { hasText: "Auto" }).waitFor({ timeout: 4000 });
+  check("toolbar clears download notice after in-place pack download", true);
 
   await gateChat.locator('[aria-label="Open translation bar"]').click();
   await gateChat.locator(".ts-bar .panel.open").waitFor();
@@ -260,6 +262,53 @@ try {
     .locator(".ts-caption-host .text")
     .waitFor({ timeout: 6000 });
   check("the new chat UI adopts later messages", true);
+
+  // Typing stop frames and hidden .peer elements must not wipe the session.
+  await newChat.evaluate(() => {
+    window.postMessage(
+      { __ts_ws: { t: "matched", country: { code: "PY", name: "Paraguay" } } },
+      location.origin,
+    );
+  });
+  await newChat.waitForFunction(() => document.documentElement.dataset.tsCountry === "PY");
+  await newChat.locator(".ts-toolbar .state").click(); // Auto -> On
+  await newChat.evaluate(() => {
+    window.postMessage({ __ts_ws: { t: "stop" } }, location.origin);
+  });
+  await newChat.waitForTimeout(200);
+  check(
+    "typing stop keeps session country and override intact",
+    (await newChat.evaluate(() => document.documentElement.dataset.tsCountry)) === "PY" &&
+      (await newChat.locator(".ts-toolbar .label").textContent()) === "On",
+  );
+  await newChat.evaluate(() => {
+    window.postMessage({ __ts_ws: { t: "peer-country", code: "ES" } }, location.origin);
+  });
+  await newChat.waitForFunction(() => document.documentElement.dataset.tsCountry === "ES");
+  check("peer-country updates session country without wiping override",
+    (await newChat.locator(".ts-toolbar .label").textContent()) === "On",
+  );
+
+  // First click on Skip arms confirmation and must not reset the session; SPA unmount resets toolbar.
+  await newChat.evaluate(() => {
+    const inner = document.querySelector(".composer__inner");
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn-next";
+    btn.textContent = "Skip (Esc)";
+    inner?.prepend(btn);
+  });
+  await newChat.locator(".btn-next").click();
+  await newChat.waitForTimeout(150);
+  check(
+    "first Skip click keeps override active",
+    (await newChat.locator(".ts-toolbar .label").textContent()) === "On",
+  );
+  await newChat.evaluate(() => {
+    document.querySelector(".chat-page")?.remove();
+  });
+  await newChat.locator(".ts-toolbar .label", { hasText: "No chat" }).waitFor({ timeout: 4000 });
+  check("removing chat-page returns toolbar to No chat", true);
   await newChat.close();
 
   // 3. A Japanese message gets a translated caption and a country badge.
@@ -320,6 +369,7 @@ try {
   await page.waitForTimeout(400);
   await page.locator(".ts-toolbar .state").click(); // Auto -> On
   check("toolbar shows On", (await page.locator(".ts-toolbar .label").textContent()) === "On");
+  check("override translates skipped message", (await waitCaption(0)).startsWith("[en]"));
   await page.evaluate(() => ts.them("반갑습니다"));
   check("override forces a caption", (await waitCaption(1)).startsWith("[en]"));
   await page.evaluate(() => ts.next());

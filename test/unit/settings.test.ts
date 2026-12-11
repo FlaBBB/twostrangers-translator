@@ -31,6 +31,16 @@ describe("settings v6", () => {
     expect(loaded.model).toBe("600m");
   });
 
+  test("unset target picks up navigator.language", async () => {
+    const prev = globalThis.navigator;
+    Object.defineProperty(globalThis, "navigator", { value: { language: "es-PY" }, configurable: true });
+    try {
+      expect((await loadSettings()).target).toBe("es");
+    } finally {
+      Object.defineProperty(globalThis, "navigator", { value: prev, configurable: true });
+    }
+  });
+
   test("v3 data migrates to Transformers.js and 600M", async () => {
     Object.assign(memory, {
       version: 3,

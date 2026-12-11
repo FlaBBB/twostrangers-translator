@@ -3,16 +3,19 @@ import { createAffordance } from "./affordance";
 import { createBar } from "./bar";
 import { badgeFor, createCaption } from "./caption";
 import { createEngine, type Pair } from "./engine";
+import { SerialQueue } from "./queue";
 import { parseSignal } from "./signal";
 import { decide } from "./gate";
-import { LANGUAGES, baseLang, replyTargetFor } from "./languages";
+import { LANGUAGES, baseLang, langsForCountry, replyTargetFor } from "./languages";
 import { hasLetters, mask, unmask } from "./mask";
+import { isEngineReadyForTarget } from "./readiness";
 import { countryFromText, createSession, isMatchNote, isPeerLeftNote, type Session } from "./session";
 import { DEFAULTS, loadSettings, type Settings } from "./settings";
 import { createToolbar } from "./toolbar";
 
 const MARK = "data-ts-done";
 const cache = new Map<string, string>();
+const inFlight = new WeakSet<HTMLElement>();
 
 function pairFor(lang: string, target: string): Pair | null {
   const exact = LANGUAGES[lang] ? lang : LANGUAGES[baseLang(lang)] ? baseLang(lang) : null;
@@ -21,9 +24,17 @@ function pairFor(lang: string, target: string): Pair | null {
 }
 
 const engine = createEngine();
-let settings: Settings;
+const detectQueue = new SerialQueue();
+let settings: Settings = DEFAULTS;
 let session: Session = createSession();
 let packsReady = false;
+let chatMounted = false;
+let sessionActive = false;
+let matchedViaSignal = false;
+let mountedThread: HTMLElement | null = null;
+let threadObserver: MutationObserver | null = null;
+let rootObserver: MutationObserver | null = null;
+let nextBound = false;
 
 function openSettings() {
   chrome.runtime.sendMessage({ type: "ts:open-settings" }).catch(() => undefined);
@@ -31,13 +42,20 @@ function openSettings() {
 
 const bar = createBar({
   engine,
-  getDefaults: () => ({
-    from: settings?.target ?? "en",
-    to: replyTargetFor(
-      session.country,
-      session.peerLang ?? (settings?.target === "en" ? "ja" : "en"),
-    ),
-  }),
+  getDefaults: () => {
+    const target = settings.target;
+    const fallback =
+      session.peerLang && baseLang(session.peerLang) !== baseLang(target)
+        ? session.peerLang
+        : target === "en"
+          ? "ja"
+          : "en";
+    const to =
+      session.peerLang && baseLang(session.peerLang) !== baseLang(target)
+        ? session.peerLang
+        : replyTargetFor(session.country, fallback, target);
+    return { from: target, to };
+  },
   onOpenSettings: openSettings,
   onInsert(text) {
     const input = findInput();
@@ -47,8 +65,11 @@ const bar = createBar({
     input.focus();
   },
   onVisibility(open) {
-    if (open && settings?.engine === "transformers") void engine.warm();
+    if (open && settings.engine === "transformers" && packsReady) void engine.warm();
     updateToolbar();
+  },
+  onDownloaded() {
+    void refreshReadiness();
   },
 });
 
@@ -58,6 +79,9 @@ const toolbar = createToolbar({
     session.override =
       session.override === "auto" ? "on" : session.override === "on" ? "off" : "auto";
     updateToolbar();
+    if (session.override === "on" || session.override === "auto") {
+      reprocessThread(new Set(["not-auto", "override-off", "no-language", "error"]));
+    }
   },
   onToggleBar() {
     bar.toggle();
@@ -66,30 +90,25 @@ const toolbar = createToolbar({
   onOpenSettings: openSettings,
 });
 
-let chatMounted = false;
-let sessionActive = false;
-let mountedThread: HTMLElement | null = null;
-let nextBound = false;
-
 function updateToolbar(error?: string) {
   toolbar.update({
     mode: session.override,
-    target: settings?.target ?? "en",
+    target: settings.target,
     country: session.country,
     ready: chatMounted || sessionActive,
-    setup: !settings?.onboarded,
+    setup: !settings.onboarded,
     barOpen: bar.isOpen(),
     error,
     notice: packsReady
       ? undefined
-      : settings?.engine === "transformers"
-        ? settings?.model === "1.3b"
+      : settings.engine === "transformers"
+        ? settings.model === "1.3b"
           ? "Download the 1.3B model in Settings — translation is off"
           : "Download the model in Settings — translation is off"
         : "Download packs in Settings — translation is off",
     noticeShort:
-      settings?.engine === "transformers"
-        ? settings?.model === "1.3b"
+      settings.engine === "transformers"
+        ? settings.model === "1.3b"
           ? "Download 1.3B model"
           : "Download model"
         : "Download packs",
@@ -99,7 +118,7 @@ function updateToolbar(error?: string) {
 function resetSession(country: string | null = null) {
   session = createSession();
   session.country = country;
-  bar.update(true);
+  bar.update();
   updateToolbar();
 }
 
@@ -118,6 +137,23 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   ]);
 }
 
+function clearRowArtifacts(row: HTMLElement, bubble: HTMLElement) {
+  for (const el of bubble.querySelectorAll(".ts-affordance, .ts-caption-host")) el.remove();
+  if (bubble !== row) {
+    for (const el of row.querySelectorAll(".ts-affordance, .ts-caption-host")) el.remove();
+  }
+}
+
+function fallbackLangForSession(): string | null {
+  const targetBase = baseLang(settings.target);
+  if (session.peerLang && baseLang(session.peerLang) !== targetBase) return session.peerLang;
+  if (session.country) {
+    const guess = replyTargetFor(session.country, "", targetBase);
+    if (guess && baseLang(guess) !== targetBase) return guess;
+  }
+  return null;
+}
+
 async function translateInto(
   bubble: HTMLElement,
   row: HTMLElement,
@@ -126,6 +162,7 @@ async function translateInto(
   pair: Pair,
   forced: boolean,
   country: string | null,
+  sessionId: number,
 ) {
   const key = `${pair.from}>${pair.to}:${text}`;
   const caption = attachCaption(
@@ -141,14 +178,17 @@ async function translateInto(
   const cached = cache.get(key);
   if (cached) {
     caption.setText(cached, "done");
+    row.setAttribute(MARK, "translated");
     return;
   }
 
   const availability = await engine.availability(pair);
+  if (!row.isConnected || !caption.host.isConnected || session.id !== sessionId) return;
   if (availability !== "available") {
     const unavailable = availability === "unavailable";
-    const isModel = settings?.engine === "transformers";
-    const high = isModel && settings?.model === "1.3b";
+    const isModel = settings.engine === "transformers";
+    const high = isModel && settings.model === "1.3b";
+    row.setAttribute(MARK, "error");
     caption.setText(
       unavailable
         ? "no language pack for this pair"
@@ -173,25 +213,72 @@ async function translateInto(
 
   const masked = mask(text);
   try {
-    const raw = await withTimeout(engine.translate(pair, masked.text), 30_000);
+    const raw = await withTimeout(engine.translate(pair, masked.text), 90_000);
+    if (!row.isConnected || !caption.host.isConnected || session.id !== sessionId) return;
     const restored = unmask(raw, masked.slots);
     if (!restored.ok) {
-      caption.setText("couldn't translate links safely", "error", "Protected parts were lost in translation");
+      row.setAttribute(MARK, "error");
+      caption.setText(
+        "couldn't translate links safely",
+        "error",
+        "Protected parts were lost in translation",
+      );
+      return;
+    }
+    if (!restored.text.trim()) {
+      row.setAttribute(MARK, "error");
+      caption.setText(
+        "translation failed",
+        "error",
+        "The local engine returned an empty translation",
+        {
+          label: "Retry",
+          onClick: () => {
+            row.removeAttribute(MARK);
+            caption.host.remove();
+            void handleMessage(row, forced);
+          },
+        },
+      );
       return;
     }
     cache.set(key, restored.text);
-    if (caption.host.isConnected) caption.setText(restored.text, "done");
+    row.setAttribute(MARK, "translated");
+    caption.setText(restored.text, "done");
   } catch (error) {
-    if (!caption.host.isConnected) return;
-    if (String(error).includes("not downloaded")) {
+    if (!row.isConnected || !caption.host.isConnected || session.id !== sessionId) return;
+    row.setAttribute(MARK, "error");
+    const errText = String(error);
+    if (errText.includes("not downloaded") || errText.includes("MODEL_NOT_CACHED")) {
+      const isModel = settings.engine === "transformers";
+      const high = isModel && settings.model === "1.3b";
       caption.setText(
-        "language pack not downloaded",
+        isModel
+          ? high
+            ? "1.3B model not downloaded"
+            : "model not downloaded"
+          : "language pack not downloaded",
         "error",
-        `${pair.from} → ${pair.to}. Download it in Settings first.`,
-        { label: "Open Settings", onClick: openSettings },
+        `${pair.from} → ${pair.to}. Download it in place or in Settings.`,
+        {
+          label: isModel ? (high ? "Download 1.3B model" : "Download model") : "Download",
+          onClick: () => void downloadForCaption(row, caption, pair),
+        },
       );
     } else {
-      caption.setText("translation failed", "error", "The local engine could not translate this message");
+      caption.setText(
+        "translation failed",
+        "error",
+        "The local engine could not translate this message",
+        {
+          label: "Retry",
+          onClick: () => {
+            row.removeAttribute(MARK);
+            caption.host.remove();
+            void handleMessage(row, forced);
+          },
+        },
+      );
     }
   }
 }
@@ -212,6 +299,7 @@ async function downloadForCaption(
     if (!caption.host.isConnected) return;
     row.removeAttribute(MARK);
     caption.host.remove();
+    await refreshReadiness();
     await handleMessage(row, true);
   } catch {
     if (caption.host.isConnected) {
@@ -224,48 +312,94 @@ async function downloadForCaption(
 }
 
 async function handleMessage(row: HTMLElement, force = false) {
-  if (row.hasAttribute(MARK)) return;
+  if (row.hasAttribute(MARK) || inFlight.has(row)) return;
   const bubble = bubbleOf(row);
   const text = bubble?.textContent?.trim() ?? "";
   if (!bubble || !text || !hasLetters(text)) return;
   if (bubble.querySelector(".ts-caption-host")) return;
 
-  const detection = await engine.detect(text);
-  const lang = detection?.lang ?? null;
-  const supported = !!lang && !!pairFor(lang, settings.target);
-  const decision = decide({
-    config: settings.autoTranslate,
-    override: force ? "on" : session.override,
-    lang,
-    target: settings.target,
-    country: session.country,
-    supported,
-  });
+  inFlight.add(row);
+  const sessionId = session.id;
+  let learnedNewLang = false;
 
-  if (lang && detection && detection.conf >= 0.6 && session.peerLang !== lang) {
-    session.peerLang = lang;
-    bar.update();
-    void chrome.storage.local.set({ tsLastPeerLang: lang }).catch(() => undefined);
-  }
-
-  if (!decision.translate) {
-    if (decision.reason === "not-auto" || decision.reason === "override-off") {
-      const action = createAffordance("once", () => {
-        row.removeAttribute(MARK);
-        void handleMessage(row, true);
+  try {
+    // A late mount can hand us several historical messages at once. Detect in
+    // DOM order so the first confident label teaches peerLang to the next one;
+    // translations remain independently queued in the offscreen worker.
+    const detection = await detectQueue.run(async () => {
+      const found = await engine.detect(text, {
+        country: session.country,
+        peerLang: session.peerLang,
+        target: settings.target,
       });
-      bubble.append(action);
-    } else if (decision.reason === "unsupported") {
-      bubble.append(createAffordance("unsupported"));
-    }
-    row.setAttribute(MARK, decision.reason);
-    return;
-  }
+      if (
+        session.id === sessionId &&
+        found &&
+        found.conf >= 0.6 &&
+        session.peerLang !== found.lang
+      ) {
+        session.peerLang = found.lang;
+        learnedNewLang = true;
+        bar.update();
+        void chrome.storage.local.set({ tsLastPeerLang: found.lang }).catch(() => undefined);
+      }
+      return found;
+    });
+    if (!row.isConnected || session.id !== sessionId) return;
 
-  const pair = pairFor(lang!, settings.target);
-  if (!pair) return;
-  row.setAttribute(MARK, "translated");
-  await translateInto(bubble, row, text, lang!, pair, force, session.country);
+    let lang = detection?.lang ?? null;
+    if (!lang && (force || session.override === "on")) {
+      lang = fallbackLangForSession();
+    }
+
+    const supported = !!lang && !!pairFor(lang, settings.target);
+    const decision = decide({
+      config: settings.autoTranslate,
+      override: force ? "on" : session.override,
+      lang,
+      target: settings.target,
+      country: session.country,
+      supported,
+    });
+
+    if (!decision.translate) {
+      clearRowArtifacts(row, bubble);
+      if (decision.reason === "not-auto" || decision.reason === "override-off") {
+        const action = createAffordance("once", () => {
+          row.removeAttribute(MARK);
+          void handleMessage(row, true);
+        });
+        bubble.append(action);
+      } else if (decision.reason === "unsupported") {
+        bubble.append(createAffordance("unsupported"));
+      }
+      row.setAttribute(MARK, decision.reason);
+      if (learnedNewLang) reprocessThread(new Set(["no-language"]));
+      return;
+    }
+
+    const pair = pairFor(lang!, settings.target);
+    if (!pair) return;
+    clearRowArtifacts(row, bubble);
+    row.setAttribute(MARK, "translated");
+    if (learnedNewLang) reprocessThread(new Set(["no-language"]));
+    await translateInto(bubble, row, text, lang!, pair, force, session.country, sessionId);
+  } finally {
+    inFlight.delete(row);
+  }
+}
+
+function reprocessThread(reasons: Set<string> | null) {
+  if (!mountedThread || !mountedThread.isConnected) return;
+  for (const row of findMessages(mountedThread)) {
+    if (sideOf(row) !== "them" || inFlight.has(row)) continue;
+    const mark = row.getAttribute(MARK);
+    if (reasons !== null && (!mark || !reasons.has(mark))) continue;
+    const bubble = bubbleOf(row);
+    if (bubble) clearRowArtifacts(row, bubble);
+    row.removeAttribute(MARK);
+    void handleMessage(row);
+  }
 }
 
 function handleSystemNote(node: HTMLElement) {
@@ -275,6 +409,7 @@ function handleSystemNote(node: HTMLElement) {
     return;
   }
   if (!isMatchNote(text)) return;
+  matchedViaSignal = false;
   resetSession(countryFromText(text));
 }
 
@@ -288,24 +423,60 @@ function handleNode(node: HTMLElement) {
   void handleMessage(node);
 }
 
-function mountChat(): boolean {
-  return ensureChat();
+function disconnectThreadObserver() {
+  threadObserver?.disconnect();
+  threadObserver = null;
+}
+
+function isPeerVisible(peer: HTMLElement): boolean {
+  return !peer.hidden && !peer.closest("[hidden]");
 }
 
 function start(thread: HTMLElement) {
+  let peerWasVisible = false;
   let lastPeer = "";
+
   const syncPeer = () => {
     const peer =
       thread.querySelector<HTMLElement>(SELECTORS.peer) ??
       document.querySelector<HTMLElement>(SELECTORS.peer);
-    const text = peer?.textContent?.trim() ?? "";
-    if (!peer || !text || text === lastPeer) return;
+    if (!peer) return;
+    if (!isPeerVisible(peer)) {
+      peerWasVisible = false;
+      lastPeer = "";
+      return;
+    }
+    const text = peer.textContent?.trim() ?? "";
+    if (!text || (peerWasVisible && text === lastPeer)) return;
+    const newlyVisible = !peerWasVisible;
+    peerWasVisible = true;
     lastPeer = text;
+    if (newlyVisible && matchedViaSignal) {
+      const country = countryFromText(text);
+      if (country && !session.country) {
+        session.country = country;
+        document.documentElement.dataset.tsCountry = country;
+        bar.update();
+        updateToolbar();
+      }
+      return;
+    }
     handleSystemNote(peer);
   };
 
-  const observer = new MutationObserver((records) => {
+  disconnectThreadObserver();
+  threadObserver = new MutationObserver((records) => {
     for (const record of records) {
+      if (record.type === "characterData") {
+        const el = record.target.parentElement?.closest<HTMLElement>(".msg, .sys");
+        if (el) handleNode(el);
+        continue;
+      }
+      if (record.type === "attributes") {
+        const target = record.target;
+        if (target instanceof HTMLElement && target.matches(".msg, .sys")) handleNode(target);
+        continue;
+      }
       for (const added of record.addedNodes) {
         if (!(added instanceof HTMLElement)) continue;
         if (added.matches(".msg, .sys")) handleNode(added);
@@ -314,7 +485,13 @@ function start(thread: HTMLElement) {
     }
     syncPeer();
   });
-  observer.observe(thread, { childList: true, subtree: true, characterData: true });
+  threadObserver.observe(thread, {
+    childList: true,
+    subtree: true,
+    characterData: true,
+    attributes: true,
+    attributeFilter: ["class", "hidden"],
+  });
 
   syncPeer();
   for (const node of thread.querySelectorAll<HTMLElement>(".sys, .msg--end")) {
@@ -328,14 +505,29 @@ function start(thread: HTMLElement) {
 /** The site can mount or replace the thread after injection; adopt it then. */
 function ensureChat(): boolean {
   const thread = findThread();
-  if (!thread) return false;
+  if (!thread) {
+    if (chatMounted) {
+      disconnectThreadObserver();
+      mountedThread = null;
+      chatMounted = false;
+      sessionActive = false;
+      matchedViaSignal = false;
+      document.documentElement.dataset.tsCountry = "";
+      resetSession(null);
+    }
+    return false;
+  }
   if (chatMounted && thread === mountedThread) return false;
   mountedThread = thread;
   chatMounted = true;
-  if (settings?.engine === "transformers") void engine.warm();
+  if (settings.engine === "transformers" && packsReady) void engine.warm();
   start(thread);
   updateToolbar();
   return true;
+}
+
+function mountChat(): boolean {
+  return ensureChat();
 }
 
 function listenForSignals() {
@@ -347,11 +539,19 @@ function listenForSignals() {
     document.documentElement.dataset.tsSignal = signal.type;
     if (signal.type === "matched") {
       sessionActive = true;
+      matchedViaSignal = true;
       document.documentElement.dataset.tsCountry = signal.country ?? "";
       resetSession(signal.country);
       ensureChat();
-    } else if (signal.type === "waiting" || signal.type === "next" || signal.type === "stop") {
+    } else if (signal.type === "peer-country") {
+      if (signal.country) {
+        session.country = signal.country;
+        document.documentElement.dataset.tsCountry = signal.country;
+        bar.update();
+      }
+    } else if (signal.type === "waiting" || signal.type === "next" || signal.type === "busy") {
       sessionActive = false;
+      matchedViaSignal = false;
       document.documentElement.dataset.tsCountry = "";
       resetSession(null);
     }
@@ -368,7 +568,17 @@ function bindNext() {
     "click",
     (event) => {
       const target = event.target as Element | null;
-      if (target?.closest(SELECTORS.next)) resetSession();
+      const nextBtn = target?.closest(SELECTORS.next);
+      if (!nextBtn) return;
+      // On .chat-page, the first click on "Skip" only arms "Skip?".
+      const awaitingConfirm =
+        nextBtn.classList.contains("btn-next") &&
+        /^\s*skip\b/i.test(nextBtn.textContent ?? "") &&
+        !nextBtn.classList.contains("btn-next--confirm");
+      if (!awaitingConfirm) {
+        matchedViaSignal = false;
+        resetSession();
+      }
     },
     { capture: true },
   );
@@ -377,7 +587,7 @@ function bindNext() {
 chrome.runtime.onMessage.addListener((message: unknown, _sender, reply) => {
   const msg = message as { type?: string; value?: unknown };
   if (msg?.type === "ts:state") {
-    reply({ override: session.override, country: session.country, target: settings?.target });
+    reply({ override: session.override, country: session.country, target: settings.target });
     return true;
   }
   if (msg?.type === "ts:override" && typeof msg.value === "string") {
@@ -399,12 +609,41 @@ function syncToolbar() {
 }
 
 async function refreshReadiness() {
-  const probe: Pair = {
-    from: settings.target === "en" ? "ja" : "en",
-    to: settings.target,
-  };
   try {
-    packsReady = (await engine.availability(probe)) === "available";
+    if (settings.engine === "transformers") {
+      const probe: Pair = {
+        from: settings.target === "en" ? "ja" : "en",
+        to: settings.target,
+      };
+      packsReady = (await engine.availability(probe)) === "available";
+    } else if (settings.autoTranslate.mode === "only") {
+      const langs = [
+        ...new Set(
+          settings.autoTranslate.countries
+            .flatMap(langsForCountry)
+            .filter((l) => LANGUAGES[l] && baseLang(l) !== baseLang(settings.target)),
+        ),
+      ];
+      if (langs.length === 0) {
+        packsReady = false;
+      } else {
+        const checks = await Promise.all(
+          langs.slice(0, 6).map((from) => engine.availability({ from, to: settings.target })),
+        );
+        packsReady = checks.some((status) => status === "available");
+      }
+    } else {
+      const state = await engine.downloaded();
+      if (isEngineReadyForTarget("bergamot", settings.target, state)) {
+        packsReady = true;
+      } else {
+        const probe: Pair = {
+          from: settings.target === "en" ? "ja" : "en",
+          to: settings.target,
+        };
+        packsReady = (await engine.availability(probe)) === "available";
+      }
+    }
   } catch {
     packsReady = false;
   }
@@ -423,34 +662,51 @@ chrome.storage.onChanged.addListener((changes) => {
   if (!settingsChanged) {
     if (changes.tsDownloadedState || changes.tsTfModels) {
       cache.clear();
-      if (settings.engine === "transformers" && (chatMounted || sessionActive)) void engine.warm();
-      void refreshReadiness();
+      void refreshReadiness().then(() => {
+        if (settings.engine === "transformers" && packsReady && (chatMounted || sessionActive)) {
+          void engine.warm();
+        }
+        reprocessThread(new Set(["error", "not-auto", "no-language"]));
+      });
     }
     return;
   }
   void loadSettings().then(async (next) => {
     const engineChanged = next.engine !== settings.engine || next.model !== settings.model;
+    const rulesChanged =
+      engineChanged ||
+      next.target !== settings.target ||
+      JSON.stringify(next.autoTranslate) !== JSON.stringify(settings.autoTranslate);
     settings = next;
     engine.setKind(settings.engine);
     engine.setModel(settings.model);
     if (engineChanged || changes.tsDownloadedState) cache.clear();
-    if (settings.engine === "transformers" && (chatMounted || sessionActive)) void engine.warm();
     syncToolbar();
-    bar.update(true);
+    bar.update();
     await refreshReadiness();
+    if (settings.engine === "transformers" && packsReady && (chatMounted || sessionActive)) {
+      void engine.warm();
+    }
+    if (rulesChanged) reprocessThread(null);
   });
 });
 
 function watchForChat() {
-  // A site update can add or replace #thread without a navigation. A light
-  // poll is cheaper and more reliable than observing every mutation of the app.
-  setInterval(() => {
+  const check = () => {
     if (!mountedThread || !mountedThread.isConnected) mountChat();
     else {
       const thread = findThread();
       if (thread && thread !== mountedThread) mountChat();
     }
-  }, 1500);
+  };
+  const root = document.getElementById("app") ?? document.body;
+  if (root) {
+    rootObserver?.disconnect();
+    rootObserver = new MutationObserver(check);
+    rootObserver.observe(root, { childList: true });
+  }
+  window.addEventListener("popstate", check);
+  setInterval(check, 1500);
 }
 
 async function init() {
@@ -465,13 +721,13 @@ async function init() {
 
   engine.setKind(settings.engine);
   engine.setModel(settings.model);
+  await refreshReadiness();
   document.body.append(bar.host);
   syncToolbar();
   listenForSignals();
   bindNext();
   if (!mountChat()) updateToolbar();
   watchForChat();
-  await refreshReadiness();
 }
 
 void init();

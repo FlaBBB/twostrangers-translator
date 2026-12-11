@@ -1,9 +1,9 @@
 // Protect the parts a translator must not touch: links, emails, @handles, code.
-// Sentinels are unlikely to be produced or reordered by an NMT model; if one
-// goes missing we refuse the translation instead of emitting mangled text.
+// X0X survives both NLLB and Bergamot in real inference. If one goes missing
+// or is duplicated we refuse the translation instead of emitting mangled text.
 
-const SENTINEL = (i: number) => `⟦${i}⟧`;
-const SENTINEL_RE = /⟦(\d+)⟧/g;
+const SENTINEL = (i: number) => `X${i}X`;
+const SENTINEL_RE = /X\s*(\d+)\s*X/gi;
 
 type Pattern = RegExp;
 
@@ -37,6 +37,7 @@ export function mask(input: string): Masked {
  * duplicated, which means the model dropped or invented one.
  */
 export function unmask(masked: string, slots: string[]): { text: string; ok: boolean } {
+  if (slots.length === 0) return { text: masked, ok: true };
   const seen = new Set<number>();
   let ok = true;
 
@@ -51,7 +52,7 @@ export function unmask(masked: string, slots: string[]): { text: string; ok: boo
   });
 
   if (seen.size !== slots.length) ok = false;
-  if (/⟦|⟧/.test(text)) ok = false;
+  if (/X\s*\d+\s*X/i.test(text)) ok = false;
 
   return { text: ok ? text : masked, ok };
 }

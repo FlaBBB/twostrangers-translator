@@ -13,8 +13,10 @@ export function makeDraggable(
   let start = { x: 0, y: 0, left: 0, top: 0 };
 
   const clamp = () => {
+    if (!host.isConnected) return;
     const margin = 8;
     const rect = host.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) return;
     const left = Math.min(
       Math.max(margin, rect.left),
       Math.max(margin, innerWidth - rect.width - margin),

@@ -17,6 +17,17 @@ describe("matchmaking signals", () => {
     expect(parseSignal({ t: "matched", code: "JP" })).toEqual({ type: "matched", country: "JP" });
   });
 
+  test("peer-country reads nested and top-level codes", () => {
+    expect(parseSignal({ t: "peer-country", country: { code: "py", name: "Paraguay" } })).toEqual({
+      type: "peer-country",
+      country: "PY",
+    });
+    expect(parseSignal({ t: "peer-country", code: "fr" })).toEqual({
+      type: "peer-country",
+      country: "FR",
+    });
+  });
+
   test("invalid country codes become null", () => {
     expect(parseSignal({ t: "matched", country: { code: "Korea" } })).toEqual({
       type: "matched",
@@ -25,7 +36,7 @@ describe("matchmaking signals", () => {
   });
 
   test("control frames pass through", () => {
-    for (const type of ["waiting", "next", "stop", "peer-left"] as const) {
+    for (const type of ["waiting", "next", "stop", "peer-left", "busy"] as const) {
       expect(parseSignal({ t: type })).toEqual({ type });
     }
   });

@@ -10,10 +10,15 @@ import type { EngineKind, NllbModel } from "./settings";
 
 export type Pair = { from: string; to: string };
 export type Detection = { lang: string; conf: number };
+export type DetectHint = {
+  country?: string | null;
+  peerLang?: string | null;
+  target?: string | null;
+};
 export type Availability = "available" | "downloadable" | "downloading" | "unavailable";
 
 export interface Engine {
-  detect(text: string): Promise<Detection | null>;
+  detect(text: string, hint?: DetectHint): Promise<Detection | null>;
   availability(pair: Pair): Promise<Availability>;
   prepare(pair: Pair, onProgress?: (p: number) => void): Promise<void>;
   translate(pair: Pair, text: string): Promise<string>;
@@ -76,8 +81,26 @@ type Reply<T> =
 
 let downloadSerial = 0;
 
+async function sendRaw<T>(message: Record<string, unknown>): Promise<Reply<T> | undefined> {
+  try {
+    return (await chrome.runtime.sendMessage(message)) as Reply<T> | undefined;
+  } catch (error) {
+    const msg = String(error);
+    if (/Extension context invalidated/i.test(msg)) throw error;
+    if (/Receiving end does not exist|Could not establish connection|message port closed/i.test(msg)) {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      return (await chrome.runtime.sendMessage(message)) as Reply<T> | undefined;
+    }
+    throw error;
+  }
+}
+
 async function send<T>(message: Record<string, unknown>): Promise<T> {
-  const reply = (await chrome.runtime.sendMessage(message)) as Reply<T> | undefined;
+  let reply = await sendRaw<T>(message);
+  if (!reply) {
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    reply = await sendRaw<T>(message);
+  }
   if (!reply) throw new Error("The translation worker is not reachable.");
   if (!reply.ok) {
     if (reply.error?.code === "pack-not-downloaded") {
@@ -109,7 +132,7 @@ export class OffscreenEngine implements EngineManager {
     this.loading = this.refresh();
     if (typeof chrome !== "undefined" && chrome.storage?.onChanged) {
       chrome.storage.onChanged.addListener(() => {
-        void this.refresh();
+        this.loading = this.refresh();
       });
     }
     if (typeof chrome !== "undefined" && chrome.runtime?.onMessage) {
@@ -162,13 +185,14 @@ export class OffscreenEngine implements EngineManager {
     }
   }
 
-  async detect(text: string): Promise<Detection | null> {
+  async detect(text: string, hint?: DetectHint): Promise<Detection | null> {
     const script = scriptLanguage(text);
-    if (script) return script;
+    // Cyrillic (ru/uk/bg) and Hanzi (zh/zh-Hant) are refined by detectLocally + hint.
+    if (script && script.lang !== "ru" && script.lang !== "zh") return script;
     try {
-      return await send<Detection | null>({ type: "ts:engine:detect", text });
+      return await send<Detection | null>({ type: "ts:engine:detect", text, hint });
     } catch {
-      return null;
+      return script;
     }
   }
 
@@ -347,7 +371,7 @@ export class FakeEngine implements EngineManager {
     return `model:${this.model}`;
   }
 
-  async detect(text: string): Promise<Detection | null> {
+  async detect(text: string, _hint?: DetectHint): Promise<Detection | null> {
     const overridden = this.config.detect?.[text];
     if (overridden) return { lang: overridden, conf: 0.99 };
     const script = scriptLanguage(text);

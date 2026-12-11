@@ -63,6 +63,8 @@ describe("matching helpers", () => {
   test("country to language and back", () => {
     expect(langsForCountry("JP")).toEqual(["ja"]);
     expect(replyTargetFor("JP", "en")).toBe("ja");
+    expect(replyTargetFor("CA", "en", "en")).toBe("fr");
+    expect(replyTargetFor("CA", "fr", "en")).toBe("fr");
     expect(replyTargetFor(null, "en")).toBe("en");
   });
 });

@@ -390,6 +390,7 @@ async function downloadDirs(dirs: string[]): Promise<void> {
   busy = true;
   downloadMissing.disabled = true;
   clearCache.disabled = true;
+  for (const input of engineInputs) input.disabled = true;
   const label = `${dirs.length} pack${dirs.length === 1 ? "" : "s"}`;
   downloadMissing.textContent = "Downloading…";
   packStatus.classList.add("hide");
@@ -408,6 +409,7 @@ async function downloadDirs(dirs: string[]): Promise<void> {
     busy = false;
     downloadMissing.disabled = false;
     clearCache.disabled = false;
+    for (const input of engineInputs) input.disabled = false;
   }
   await refreshDownloads();
   packProgressWrap.classList.add("hide");
@@ -426,20 +428,29 @@ async function downloadTfModel(): Promise<void> {
   if (busy) return;
   busy = true;
   tfDownload.disabled = true;
+  tfDelete.disabled = true;
   for (const input of modelInputs) input.disabled = true;
+  for (const input of engineInputs) input.disabled = true;
   tfStatus.classList.add("hide");
   showProgress(tfProgressWrap, tfProgress, 0);
   let failure = "";
   try {
     await engine.downloadModel((progress) => {
       showProgress(tfProgressWrap, tfProgress, progress);
+      tfStatus.className = "sub";
+      const pct = Math.round(progress * 100);
+      tfStatus.textContent =
+        progress >= 0.99 ? "Warming up model…" : `Downloading model… ${pct}%`;
+      tfStatus.classList.remove("hide");
     });
   } catch (error) {
     failure = error instanceof Error ? error.message : String(error);
   } finally {
     busy = false;
     tfDownload.disabled = false;
+    tfDelete.disabled = false;
     for (const input of modelInputs) input.disabled = false;
+    for (const input of engineInputs) input.disabled = false;
   }
   await refreshDownloads();
   tfProgressWrap.classList.add("hide");
@@ -634,6 +645,10 @@ async function refreshDownloads() {
 /* ---------------- engines ---------------- */
 
 async function chooseEngine(kind: EngineKind) {
+  if (busy) {
+    render();
+    return;
+  }
   if (settings.engine === kind) return;
   settings = { ...settings, engine: kind };
   persist();
@@ -738,6 +753,7 @@ async function renderInjection() {
 async function init() {
   settings = await loadSettings();
   engine.setKind(settings.engine);
+  engine.setModel(settings.model);
   void renderInjection();
   fillTarget();
 
@@ -824,7 +840,7 @@ async function init() {
   });
 
   chrome.storage.onChanged.addListener(() => {
-    void refreshDownloads();
+    if (!busy) void refreshDownloads();
   });
 
   byId<HTMLButtonElement>("downloadCta").addEventListener("click", () => {

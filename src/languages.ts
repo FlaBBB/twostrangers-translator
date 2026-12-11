@@ -96,11 +96,13 @@ export function langsForCountry(country: string): string[] {
 }
 
 /** Default reply target for a session: the country's main language, when unambiguous. */
-export function replyTargetFor(country: string | null, fallback: string): string {
+export function replyTargetFor(country: string | null, fallback: string, exclude?: string): string {
   const safe = SUPPORTED.has(fallback) ? fallback : "en";
   if (!country) return safe;
-  const langs = langsForCountry(country);
-  return langs.length === 1 ? langs[0]! : (langs.find((l) => SUPPORTED.has(l)) ?? safe);
+  const langs = langsForCountry(country).filter((l) => SUPPORTED.has(l) && l !== exclude);
+  if (langs.length === 1) return langs[0]!;
+  if (langs.includes(safe)) return safe;
+  return langs[0] ?? safe;
 }
 
 const labelOf = (m: { native: string; en: string }) =>

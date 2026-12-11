@@ -184,7 +184,7 @@ export function createToolbar(handlers: ToolbarHandlers) {
   settings.addEventListener("click", handlers.onOpenSettings);
   setup.addEventListener("click", handlers.onOpenSettings);
 
-  makeDraggable(host, grip, "ts:toolbar.pos");
+  const gripDrag = makeDraggable(host, grip, "ts:toolbar.pos");
   makeDraggable(host, collapse, "ts:toolbar.pos");
 
   let collapsed = false;
@@ -194,11 +194,12 @@ export function createToolbar(handlers: ToolbarHandlers) {
     /* ignore */
   }
 
-  function applyCollapsed() {
+  function applyCollapsed(reclamp = false) {
     bar.dataset.collapsed = collapsed ? "1" : "0";
     collapse.title = collapsed ? "Show toolbar" : "Hide toolbar";
     collapse.setAttribute("aria-label", collapsed ? "Show toolbar" : "Hide toolbar");
     collapse.setAttribute("aria-expanded", String(!collapsed));
+    if (reclamp && !collapsed) requestAnimationFrame(gripDrag.refresh);
   }
 
   collapse.addEventListener("click", () => {
@@ -208,7 +209,7 @@ export function createToolbar(handlers: ToolbarHandlers) {
     } catch {
       /* ignore */
     }
-    applyCollapsed();
+    applyCollapsed(true);
   });
 
   applyCollapsed();

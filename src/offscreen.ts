@@ -1,5 +1,4 @@
 import { pipeline, env } from "@huggingface/transformers";
-import { detectLocally } from "./detector";
 import { PackNotDownloadedError, type Pair } from "./engine";
 import { bergamotDirectionsFor, floresCode } from "./languages";
 import { runPool } from "./pool";
@@ -294,8 +293,13 @@ async function downloadBergamot(dirs: string[], report: Progress): Promise<void>
     const entry = pickEntry(registry, dir);
     if (!entry) continue;
     const parts = partsFor(entry);
+    const hasVocab =
+      parts.some((part) => part.part === "vocab") ||
+      (parts.some((part) => part.part === "srcVocab") && parts.some((part) => part.part === "trgVocab"));
     const complete =
-      parts.some((part) => part.part === "model") && parts.some((part) => part.part === "shortlist");
+      parts.some((part) => part.part === "model") &&
+      parts.some((part) => part.part === "shortlist") &&
+      hasVocab;
     if (!complete) continue;
     plans.push({ dir, entry, parts });
   }
@@ -471,7 +475,12 @@ class Bergamot {
       this.failAll(new Error(event.message || "The Bergamot worker crashed."));
       this.terminate();
     });
-    await this.call("initialize", {});
+    try {
+      await this.call("initialize", {});
+    } catch (error) {
+      this.terminate();
+      throw error;
+    }
   }
 
   private async buffers(dir: string, meta: PackMeta) {
@@ -483,7 +492,9 @@ class Bergamot {
       ? [await read("vocab")]
       : [await read("srcVocab"), await read("trgVocab")];
     const config: Record<string, string> = {};
-    if (meta.modelPath.endsWith("intgemm8.bin")) config["gemm-precision"] = "int8shiftAll";
+    if (meta.modelPath.replace(/\.gz$/, "").endsWith("intgemm8.bin")) {
+      config["gemm-precision"] = "int8shiftAll";
+    }
     return { model, shortlist, vocabs, config };
   }
 
@@ -581,16 +592,41 @@ window.addEventListener("unhandledrejection", (event) => {
   }
 });
 
+type TfDtype = "q4f16" | "q8";
+
 async function tfCacheUrls(): Promise<string[]> {
   const cache = await caches.open(TF_CACHE);
   return (await cache.keys()).map((request) => request.url);
 }
 
+function hasTfMetadata(urls: string[]): boolean {
+  return (
+    urls.some((url) => url.endsWith("/config.json")) &&
+    urls.some((url) => url.endsWith("/tokenizer.json")) &&
+    urls.some((url) => url.endsWith("/tokenizer_config.json"))
+  );
+}
+
+function hasTfWeights(urls: string[], dtype: TfDtype): boolean {
+  const suffix = dtype === "q4f16" ? "_q4f16.onnx" : "_quantized.onnx";
+  return (
+    urls.some((url) => url.endsWith(`encoder_model${suffix}`)) &&
+    urls.some((url) => url.endsWith(`decoder_model_merged${suffix}`))
+  );
+}
+
+async function tfDtypeCached(model: NllbModel, dtype: TfDtype): Promise<boolean> {
+  const urls = await tfCacheUrls();
+  const mine = urls.filter((url) => url.includes(TF_MODELS[model]));
+  return hasTfMetadata(mine) && hasTfWeights(mine, dtype);
+}
+
 async function tfModelCached(model: NllbModel): Promise<boolean> {
   const urls = await tfCacheUrls();
-  const id = TF_MODELS[model];
-  const mine = urls.filter((url) => url.includes(id));
-  return mine.some((url) => url.endsWith(".onnx")) && mine.some((url) => url.endsWith("config.json"));
+  const mine = urls.filter((url) => url.includes(TF_MODELS[model]));
+  if (!hasTfMetadata(mine)) return false;
+  if (hasTfWeights(mine, "q8")) return true;
+  return model === "600m" && (await hasWebgpu()) && hasTfWeights(mine, "q4f16");
 }
 
 type TranslateFn = (
@@ -599,206 +635,233 @@ type TranslateFn = (
 ) => Promise<{ translation_text?: string }[]>;
 type Pipeline = TranslateFn & { dispose?: () => void };
 
+const tfQueue = new SerialQueue();
 let tfPipeline: Pipeline | null = null;
-let tfPipelinePromise: Promise<Pipeline> | null = null;
 let tfPipelineDevice: "webgpu" | "wasm" | null = null;
 let tfWarmed = false;
-let tfWarmPromise: Promise<void> | null = null;
 
-function disposeTransformers() {
+function disposeTransformersUnlocked() {
   tfPipeline?.dispose?.();
   tfPipeline = null;
-  tfPipelinePromise = null;
   tfPipelineDevice = null;
   tfActiveModel = null;
   tfWarmed = false;
-  tfWarmPromise = null;
 }
 
-/** Keep one NLLB pipeline in memory; the other model stays in the disk cache. */
-async function ensurePipeline(model: NllbModel): Promise<Pipeline> {
+/** Keep one NLLB pipeline in memory; all access is serialized through tfQueue. */
+async function ensurePipelineUnlocked(model: NllbModel): Promise<Pipeline> {
   if (tfPipeline && tfActiveModel === model) return tfPipeline;
-  if (tfPipelinePromise) {
-    await tfPipelinePromise;
-    if (tfPipeline && tfActiveModel === model) return tfPipeline;
+  if (tfPipeline) disposeTransformersUnlocked();
+
+  const attempt = (kind: "webgpu" | "wasm", dtype: TfDtype) =>
+    pipeline("translation", TF_MODELS[model], {
+      device: kind,
+      dtype,
+    }) as unknown as Promise<Pipeline>;
+
+  const gpuAvailable = await hasWebgpu();
+  const q4Cached = model === "600m" && (await tfDtypeCached(model, "q4f16"));
+  const q8Cached = await tfDtypeCached(model, "q8");
+
+  let device: "webgpu" | "wasm";
+  let dtype: TfDtype;
+
+  if (gpuAvailable && model === "600m") {
+    if (q4Cached) {
+      device = "webgpu";
+      dtype = "q4f16";
+    } else if (q8Cached) {
+      device = "wasm";
+      dtype = "q8";
+    } else {
+      throw new PackNotDownloadedError("transformers");
+    }
+  } else {
+    if (!q8Cached) throw new PackNotDownloadedError("transformers");
+    device = gpuAvailable ? "webgpu" : "wasm";
+    dtype = "q8";
   }
-  if (tfPipeline) disposeTransformers();
-  if (!tfPipelinePromise) {
-    tfPipelinePromise = (async () => {
-      const attempt = (kind: "webgpu" | "wasm") =>
-        pipeline("translation", TF_MODELS[model], {
-          device: kind,
-          dtype: kind === "webgpu" && model === "600m" ? "q4f16" : "q8",
-        }) as unknown as Promise<Pipeline>;
-      let device: "webgpu" | "wasm" = (await hasWebgpu()) ? "webgpu" : "wasm";
-      try {
-        tfPipeline = await attempt(device);
-      } catch (error) {
-        if (device !== "webgpu") throw error;
-        disableWebgpu();
-        device = "wasm";
-        tfPipeline = await attempt(device);
-        void syncState({ downloaded: true, device: "wasm" }, model);
-      }
-      tfActiveModel = model;
-      tfPipelineDevice = device;
-      return tfPipeline;
-    })().finally(() => {
-      tfPipelinePromise = null;
-    });
+
+  try {
+    tfPipeline = await attempt(device, dtype);
+  } catch (error) {
+    if (device !== "webgpu") throw error;
+    disableWebgpu();
+    if (!q8Cached) {
+      await syncState({ downloaded: false, device: "wasm" }, model);
+      throw new PackNotDownloadedError("transformers");
+    }
+    device = "wasm";
+    dtype = "q8";
+    tfPipeline = await attempt("wasm", "q8");
+    void syncState({ downloaded: true, device: "wasm" }, model);
   }
-  return tfPipelinePromise;
+
+  tfActiveModel = model;
+  tfPipelineDevice = device;
+  return tfPipeline;
 }
 
 /** A one-sentence inference compiles kernels and allocates the decode state. */
-async function runWarm(instance: Pipeline): Promise<void> {
+async function runWarmUnlocked(instance: Pipeline): Promise<void> {
   if (tfWarmed) return;
   await instance("hello", { src_lang: "eng_Latn", tgt_lang: "spa_Latn", max_new_tokens: 8 });
   tfWarmed = true;
 }
 
-async function warmTransformers(model: NllbModel): Promise<void> {
+async function warmPipelineUnlocked(model: NllbModel): Promise<void> {
   if (tfWarmed && tfActiveModel === model) return;
   if (!(await tfModelCached(model))) return;
-  if (tfWarmPromise) {
-    await tfWarmPromise;
-    if (tfWarmed && tfActiveModel === model) return;
-  }
-  if (!tfWarmPromise) {
-    tfWarmPromise = (async () => {
-      bergamot.terminate();
-      env.allowRemoteModels = true;
-      allowNetwork = false;
-      try {
-        const instance = await ensurePipeline(model);
-        await runWarm(instance);
-      } catch {
-        /* the first real translation reports the failure */
-      } finally {
-        env.allowRemoteModels = false;
-      }
-    })().finally(() => {
-      tfWarmPromise = null;
-    });
-  }
-  return tfWarmPromise;
-}
-
-async function downloadModel(model: NllbModel, report: Progress): Promise<void> {
-  if (await tfModelCached(model)) {
-    await syncState(
-      { downloaded: true, device: (await hasWebgpu()) ? "webgpu" : "wasm" },
-      model,
-    );
-    report(1, "Ready");
-    return;
-  }
-  disposeTransformers();
   bergamot.terminate();
-  env.allowRemoteModels = true;
-  allowNetwork = true;
-  const files = new Map<string, { loaded: number; total: number }>();
-  let device: "webgpu" | "wasm" = (await hasWebgpu()) ? "webgpu" : "wasm";
-  const progress_callback = (event: {
-    status?: string;
-    file?: string;
-    loaded?: number;
-    total?: number;
-  }) => {
-    if (!event.file || !event.total) return;
-    files.set(event.file, { loaded: Number(event.loaded) || 0, total: event.total });
-    let loaded = 0;
-    let total = 0;
-    for (const entry of files.values()) {
-      loaded += entry.loaded;
-      total += entry.total;
-    }
-    if (total > 0) report(Math.min(0.99, loaded / total), `Downloading ${event.file}`);
-  };
-
-  const run = (kind: "webgpu" | "wasm") =>
-    pipeline("translation", TF_MODELS[model], {
-      device: kind,
-      dtype: kind === "webgpu" && model === "600m" ? "q4f16" : "q8",
-      progress_callback,
-    }) as unknown as Promise<Pipeline>;
-
-  let instance: Pipeline | null = null;
-  try {
-    try {
-      instance = await run(device);
-    } catch (error) {
-      if (device !== "webgpu") throw error;
-      disableWebgpu();
-      device = "wasm";
-      instance = await run("wasm");
-    }
-  } finally {
-    allowNetwork = false;
-    env.allowRemoteModels = false;
-  }
-
-  if (!instance) throw new Error("The model pipeline could not start.");
-  if (!(await tfModelCached(model))) throw new Error("The model download did not finish.");
-
-  // Keep the pipeline loaded and run one short inference now, not on the
-  // first message the user actually wants translated.
-  tfPipeline = instance;
-  tfActiveModel = model;
-  tfPipelineDevice = device;
-  tfWarmed = false;
-  const bytes = [...files.values()].reduce((sum, entry) => sum + entry.total, 0);
-  await syncState({ downloaded: true, device, bytes: bytes || undefined }, model);
-  report(0.99, "Warming up");
-  await warmTransformers(model).catch(() => undefined);
-  report(1, "Ready");
-}
-
-async function translateTransformers(pair: Pair, text: string, model: NllbModel): Promise<string> {
-  if (!(await tfModelCached(model))) throw new PackNotDownloadedError("transformers");
-  const from = floresCode(pair.from);
-  const to = floresCode(pair.to);
-  if (!from || !to) throw new Error(`NLLB has no code for ${pair.from} → ${pair.to}.`);
-  bergamot.terminate();
-  // Warm awaits the same pipeline promise, so a first message cannot race it.
-  await warmTransformers(model);
-  // Cached files only: the fetch guard rejects anything the cache cannot serve.
   env.allowRemoteModels = true;
   allowNetwork = false;
   try {
-    const instance = await ensurePipeline(model);
-    const output = await instance(text, { src_lang: from, tgt_lang: to, max_new_tokens: 512 });
-    return output[0]?.translation_text ?? "";
-  } catch (error) {
-    if (!(await tfModelCached(model))) throw new PackNotDownloadedError("transformers");
-    throw error;
+    const instance = await ensurePipelineUnlocked(model);
+    await runWarmUnlocked(instance);
+  } catch {
+    /* the first real translation reports the failure */
   } finally {
     env.allowRemoteModels = false;
   }
 }
 
-async function deleteModel(): Promise<void> {
-  disposeTransformers();
-  await caches.delete(TF_CACHE);
-  await storeSet({ [MODELS_KEY]: {} });
-  await syncState({ downloaded: false, device: undefined, bytes: undefined }, DEFAULT_MODEL);
+function warmTransformers(model: NllbModel): Promise<void> {
+  return tfQueue.run(() => warmPipelineUnlocked(model));
+}
+
+function downloadModel(model: NllbModel, report: Progress): Promise<void> {
+  return tfQueue.run(async () => {
+    const gpuAvailable = await hasWebgpu();
+    const targetDtype: TfDtype = gpuAvailable && model === "600m" ? "q4f16" : "q8";
+    if (await tfDtypeCached(model, targetDtype)) {
+      await syncState(
+        { downloaded: true, device: gpuAvailable ? "webgpu" : "wasm" },
+        model,
+      );
+      report(1, "Ready");
+      return;
+    }
+    disposeTransformersUnlocked();
+    bergamot.terminate();
+    env.allowRemoteModels = true;
+    allowNetwork = true;
+    const files = new Map<string, { loaded: number; total: number }>();
+    let device: "webgpu" | "wasm" = gpuAvailable ? "webgpu" : "wasm";
+    const progress_callback = (event: {
+      status?: string;
+      file?: string;
+      loaded?: number;
+      total?: number;
+    }) => {
+      if (!event.file || !event.total) return;
+      files.set(event.file, { loaded: Number(event.loaded) || 0, total: event.total });
+      let loaded = 0;
+      let total = 0;
+      for (const entry of files.values()) {
+        loaded += entry.loaded;
+        total += entry.total;
+      }
+      if (total > 0) report(Math.min(0.99, loaded / total), `Downloading ${event.file}`);
+    };
+
+    const run = (kind: "webgpu" | "wasm") =>
+      pipeline("translation", TF_MODELS[model], {
+        device: kind,
+        dtype: kind === "webgpu" && model === "600m" ? "q4f16" : "q8",
+        progress_callback,
+      }) as unknown as Promise<Pipeline>;
+
+    let instance: Pipeline | null = null;
+    try {
+      try {
+        instance = await run(device);
+      } catch (error) {
+        if (device !== "webgpu") throw error;
+        disableWebgpu();
+        device = "wasm";
+        instance = await run("wasm");
+      }
+    } finally {
+      allowNetwork = false;
+      env.allowRemoteModels = false;
+    }
+
+    if (!instance) throw new Error("The model pipeline could not start.");
+    if (!(await tfModelCached(model))) throw new Error("The model download did not finish.");
+
+    // Keep the pipeline loaded and run one short inference now, not on the
+    // first message the user actually wants translated.
+    tfPipeline = instance;
+    tfActiveModel = model;
+    tfPipelineDevice = device;
+    tfWarmed = false;
+    const bytes = [...files.values()].reduce((sum, entry) => sum + entry.total, 0);
+    await syncState({ downloaded: true, device, bytes: bytes || undefined }, model);
+    report(0.99, "Warming up");
+    await warmPipelineUnlocked(model).catch(() => undefined);
+    report(1, "Ready");
+  });
+}
+
+function translateTransformers(pair: Pair, text: string, model: NllbModel): Promise<string> {
+  return tfQueue.run(async () => {
+    if (!(await tfModelCached(model))) throw new PackNotDownloadedError("transformers");
+    const from = floresCode(pair.from);
+    const to = floresCode(pair.to);
+    if (!from || !to) throw new Error(`NLLB has no code for ${pair.from} → ${pair.to}.`);
+    bergamot.terminate();
+    // Cached files only: the fetch guard rejects anything the cache cannot serve.
+    env.allowRemoteModels = true;
+    allowNetwork = false;
+    try {
+      const instance = await ensurePipelineUnlocked(model);
+      const output = await instance(text, { src_lang: from, tgt_lang: to, max_new_tokens: 512 });
+      tfWarmed = true;
+      return output[0]?.translation_text ?? "";
+    } catch (error) {
+      if (error instanceof PackNotDownloadedError) throw error;
+      if (String(error).includes("MODEL_NOT_CACHED") || !(await tfModelCached(model))) {
+        await syncState({ downloaded: false }, model);
+        throw new PackNotDownloadedError("transformers");
+      }
+      throw error;
+    } finally {
+      env.allowRemoteModels = false;
+    }
+  });
+}
+
+function deleteModel(model: NllbModel): Promise<void> {
+  return tfQueue.run(async () => {
+    if (tfActiveModel === model) disposeTransformersUnlocked();
+    const cache = await caches.open(TF_CACHE);
+    const id = TF_MODELS[model];
+    const keys = await cache.keys();
+    for (const key of keys) {
+      if (key.url.includes(id)) await cache.delete(key);
+    }
+    if ((await cache.keys()).length === 0) await caches.delete(TF_CACHE);
+    await syncState({ downloaded: false, device: undefined, bytes: undefined }, model);
+  });
 }
 
 /* ---------- verification and status ---------- */
 
-async function verifyAll(model: NllbModel): Promise<void> {
-  const packs = await getPacks();
-  const cache = await caches.open(BERGAMOT_CACHE);
-  let changed = false;
-  for (const [dir, meta] of Object.entries(packs)) {
-    if (!(await verifyPack(cache, dir, meta))) {
-      delete packs[dir];
-      changed = true;
+function verifyAll(model: NllbModel): Promise<void> {
+  return tfQueue.run(async () => {
+    const packs = await getPacks();
+    const cache = await caches.open(BERGAMOT_CACHE);
+    let changed = false;
+    for (const [dir, meta] of Object.entries(packs)) {
+      if (!(await verifyPack(cache, dir, meta))) {
+        delete packs[dir];
+        changed = true;
+      }
     }
-  }
-  if (changed) await storeSet({ [PACKS_KEY]: packs });
-  const tfDownloaded = await tfModelCached(model);
-  await syncState({ downloaded: tfDownloaded }, model);
+    if (changed) await storeSet({ [PACKS_KEY]: packs });
+    const tfDownloaded = await tfModelCached(model);
+    await syncState({ downloaded: tfDownloaded }, model);
+  });
 }
 
 /* ---------- message router ---------- */
@@ -823,8 +886,6 @@ async function handle(message: Record<string, unknown>): Promise<unknown> {
   switch (message.type) {
     case "ts:engine:ping":
       return { ok: true };
-    case "ts:engine:detect":
-      return detectLocally(String(message.text ?? ""));
     case "ts:engine:translate": {
       const pair = message.pair as Pair;
       const text = String(message.text ?? "");
@@ -843,7 +904,7 @@ async function handle(message: Record<string, unknown>): Promise<unknown> {
     }
     case "ts:engine:delete": {
       if (engine === "transformers") {
-        await deleteModel();
+        await deleteModel(model);
         return { ok: true };
       }
       await deleteBergamot(Array.isArray(message.dirs) ? (message.dirs as string[]) : []);
@@ -878,8 +939,10 @@ async function handle(message: Record<string, unknown>): Promise<unknown> {
     case "ts:engine:unload": {
       const keep = message.keep as EngineKind | undefined;
       if (keep !== "bergamot") bergamot.terminate();
-      if (keep !== "transformers") disposeTransformers();
-      else if (tfActiveModel && tfActiveModel !== model) disposeTransformers();
+      await tfQueue.run(async () => {
+        if (keep !== "transformers") disposeTransformersUnlocked();
+        else if (tfActiveModel && tfActiveModel !== model) disposeTransformersUnlocked();
+      });
       return { ok: true };
     }
     default:
@@ -897,4 +960,10 @@ chrome.runtime.onMessage.addListener((message: unknown, _sender, reply) => {
   return true;
 });
 
-void verifyAll(DEFAULT_MODEL).catch(() => undefined);
+void storeGet([MODELS_KEY])
+  .then((stored) => {
+    const models = parseTfModelStates(stored[MODELS_KEY]);
+    const active = models["1.3b"]?.downloaded && !models["600m"]?.downloaded ? "1.3b" : DEFAULT_MODEL;
+    return verifyAll(active);
+  })
+  .catch(() => undefined);

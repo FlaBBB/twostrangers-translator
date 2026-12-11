@@ -28,7 +28,7 @@ describe("mask", () => {
 
   test("fails closed when the model drops a sentinel", () => {
     const { text, slots } = mask("see https://example.com");
-    const mangled = text.replace(/⟦\d+⟧/g, "");
+    const mangled = text.replace(/X\s*\d+\s*X/gi, "");
     const result = unmask(mangled, slots);
     expect(result.ok).toBe(false);
     expect(result.text).toBe(mangled);
@@ -36,8 +36,13 @@ describe("mask", () => {
 
   test("fails on duplicate sentinels", () => {
     const { slots } = mask("a https://x.dev b https://y.dev");
-    const duplicated = "⟦0⟧ ⟦0⟧";
+    const duplicated = "X0X X0X";
     expect(unmask(duplicated, slots).ok).toBe(false);
+  });
+
+  test("tolerates spaces inserted inside sentinel brackets", () => {
+    const { slots } = mask("see https://example.com");
+    expect(unmask("ver X 0 X", slots)).toEqual({ text: "ver https://example.com", ok: true });
   });
 
   test("leaves plain text untouched", () => {

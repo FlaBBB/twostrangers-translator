@@ -66,7 +66,11 @@ function normalizeAuto(stored: Stored["autoTranslate"]): AutoConfig {
 }
 
 export async function loadSettings(): Promise<Settings> {
-  const stored = (await chrome.storage.sync.get(DEFAULTS)) as Stored & { version?: number };
+  // Pass target: "" so an unset stored target falls through to defaultTarget()
+  // instead of being shadowed by DEFAULTS.target.
+  const stored = (await chrome.storage.sync.get({ ...DEFAULTS, target: "" })) as Stored & {
+    version?: number;
+  };
   const target = stored.target && SUPPORTED.has(stored.target) ? stored.target : defaultTarget();
   const version = typeof stored.version === "number" ? stored.version : 0;
   // v4 and earlier shipped with Bergamot as the default; move those users to
