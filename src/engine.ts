@@ -147,10 +147,12 @@ type FakeConfig = {
   translate?: Record<string, string>;
   fail?: boolean;
   delayMs?: number;
+  downloadable?: boolean;
 };
 
 export class FakeEngine implements Engine {
   private config: FakeConfig;
+  private prepared = new Set<string>();
   constructor() {
     try {
       this.config = JSON.parse(localStorage.getItem("ts:fake") ?? "{}") as FakeConfig;
@@ -168,11 +170,21 @@ export class FakeEngine implements Engine {
     return null;
   }
 
-  async availability(): Promise<Availability> {
-    return "available";
+  async availability(pair: Pair): Promise<Availability> {
+    if (!this.config.downloadable) return "available";
+    return this.prepared.has(`${pair.from}>${pair.to}`) ? "available" : "downloadable";
   }
 
-  async prepare(): Promise<void> {}
+  async prepare(pair: Pair, onProgress?: (p: number) => void): Promise<void> {
+    if (!this.config.downloadable) return;
+    for (const step of [0.2, 0.55, 0.9, 1]) {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      setTimeout(resolve, 15);
+      await promise;
+      onProgress?.(step);
+    }
+    this.prepared.add(`${pair.from}>${pair.to}`);
+  }
 
   async translate(pair: Pair, text: string): Promise<string> {
     const { promise, resolve } = Promise.withResolvers<void>();

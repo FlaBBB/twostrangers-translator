@@ -160,6 +160,7 @@ async function handleMessage(row: HTMLElement, force = false) {
   if (lang && detection && detection.conf >= 0.6 && session.peerLang !== lang) {
     session.peerLang = lang;
     bar.update();
+    void chrome.storage.local.set({ tsLastPeerLang: lang }).catch(() => undefined);
   }
 
   if (!decision.translate) {

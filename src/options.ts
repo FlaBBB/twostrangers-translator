@@ -1,4 +1,4 @@
-import { RealEngine } from "./engine";
+import { createEngine } from "./engine";
 import {
   LANGUAGES,
   TARGETS,
@@ -21,9 +21,12 @@ const tags = byId<HTMLElement>("tags");
 const tagCount = byId<HTMLElement>("tagCount");
 const clearAll = byId<HTMLButtonElement>("clearAll");
 const modeNote = byId<HTMLParagraphElement>("modeNote");
+const packFrom = byId<HTMLSelectElement>("packFrom");
+const packDownload = byId<HTMLButtonElement>("packDownload");
+const packStatus = byId<HTMLParagraphElement>("packStatus");
 const modeInputs = [...document.querySelectorAll<HTMLInputElement>("input[name=mode]")];
 
-const engine = new RealEngine();
+const engine = createEngine();
 let settings: Settings;
 
 const COUNTRIES: { code: string; name: string; search: string }[] = [
@@ -42,6 +45,36 @@ type Item = { value: string; label: string; group: "Languages" | "Countries" };
 let current: Item[] = [];
 let active = -1;
 let listOpen = false;
+
+function fillPackFrom(defaultFrom: string) {
+  packFrom.innerHTML = "";
+  for (const { code, label } of TARGETS) {
+    const option = document.createElement("option");
+    option.value = code;
+    option.textContent = label;
+    option.selected = code === defaultFrom;
+    packFrom.append(option);
+  }
+}
+
+function packPair() {
+  return { from: packFrom.value, to: settings.target };
+}
+
+async function refreshPackStatus() {
+  const pair = packPair();
+  packStatus.className = "sub";
+  packStatus.textContent = "Checking…";
+  const availability = await engine.availability(pair);
+  if (packFrom.value === pair.from && settings.target === pair.to) {
+    packStatus.textContent =
+      availability === "available"
+        ? "Ready — this pair is already installed."
+        : availability === "unavailable"
+          ? "This pair isn't available on this browser."
+          : "Not downloaded yet.";
+  }
+}
 
 function fillTarget() {
   targetSelect.innerHTML = "";
@@ -315,6 +348,7 @@ async function init() {
   targetSelect.addEventListener("change", () => {
     settings = { ...settings, target: targetSelect.value };
     persist();
+    void refreshPackStatus();
   });
   const showToolbar = byId<HTMLInputElement>("showToolbar");
   showToolbar.checked = settings.showToolbar;
@@ -369,6 +403,49 @@ async function init() {
     settings = { ...settings, autoTranslate: { ...settings.autoTranslate, countries: [] } };
     persist();
     render();
+  });
+
+  const stored = (await chrome.storage.local.get("tsLastPeerLang")) as { tsLastPeerLang?: string };
+  const defaultFrom =
+    stored.tsLastPeerLang && LANGUAGES[stored.tsLastPeerLang]
+      ? stored.tsLastPeerLang
+      : settings.target === "en"
+        ? "ja"
+        : "en";
+  fillPackFrom(defaultFrom);
+  packFrom.addEventListener("change", () => void refreshPackStatus());
+  void refreshPackStatus();
+
+  packDownload.addEventListener("click", async () => {
+    const pair = packPair();
+    const availability = await engine.availability(pair);
+    if (availability === "unavailable") {
+      packStatus.className = "sub";
+      packStatus.textContent = "This pair isn't available on this browser.";
+      return;
+    }
+    if (availability === "available") {
+      packStatus.className = "sub";
+      packStatus.textContent = "Already installed.";
+      return;
+    }
+
+    packDownload.disabled = true;
+    packDownload.textContent = "Downloading…";
+    packStatus.className = "sub";
+    packStatus.textContent = "Starting…";
+    try {
+      await engine.prepare(pair, (progress) => {
+        packStatus.textContent = `Downloading… ${Math.round(progress * 100)}%`;
+      });
+      const after = await engine.availability(pair);
+      packStatus.textContent = after === "available" ? "Ready." : "Download didn't finish. Try again.";
+    } catch {
+      packStatus.textContent = "Download failed. Check your connection and try again.";
+    } finally {
+      packDownload.disabled = false;
+      packDownload.textContent = "Download pack";
+    }
   });
 
   byId<HTMLButtonElement>("try").addEventListener("click", async () => {

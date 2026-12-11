@@ -255,6 +255,8 @@ try {
   const options = await context.newPage();
   options.on("pageerror", (error) => uiErrors.push(`options: ${error}`));
   await options.goto(`chrome-extension://${extensionId}/options.html?welcome=1`);
+  await options.evaluate(() => localStorage.setItem("ts:fake", JSON.stringify({ downloadable: true })));
+  await options.reload();
   await options.locator('input[name=mode][value="only"]').check();
   await options.locator("#ruleInput").waitFor();
   check("options has no Add button", (await options.getByRole("button", { name: "Add" }).count()) === 0);
@@ -289,6 +291,15 @@ try {
   await options.locator("#ruleInput").fill("Japan");
   const japanRows = await options.locator(".combo-opt", { hasText: "Japan" }).count();
   check("typing filters the list", japanRows >= 1, `${japanRows} rows`);
+
+  await options.locator("#packFrom").selectOption("ja");
+  await options.waitForFunction(() => /not downloaded/i.test(document.querySelector("#packStatus")?.textContent ?? ""));
+  await options.locator("#packDownload").click();
+  await options.waitForFunction(() => /^Ready/.test(document.querySelector("#packStatus")?.textContent ?? ""));
+  check(
+    "settings downloads a language pack",
+    /^Ready/.test((await options.locator("#packStatus").textContent()) ?? ""),
+  );
 
   await options.locator("#showToolbar").uncheck();
   await page.locator(".ts-toolbar").waitFor({ state: "detached", timeout: 4000 });

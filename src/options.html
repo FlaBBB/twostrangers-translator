@@ -47,6 +47,23 @@
       <section class="block">
         <div class="block-head">
           <div>
+            <h2>Language pack</h2>
+            <p class="sub">Translation runs on-device. Each pair downloads once; this fetches it before a chat.</p>
+          </div>
+        </div>
+        <div class="row gap">
+          <label class="field" style="min-width: 220px">
+            <span class="field-label">Translate from</span>
+            <select id="packFrom"></select>
+          </label>
+          <button id="packDownload" class="ghost" type="button">Download pack</button>
+        </div>
+        <p id="packStatus" class="sub" style="margin-top: 10px" aria-live="polite"></p>
+      </section>
+
+      <section class="block">
+        <div class="block-head">
+          <div>
             <h2>On the page</h2>
             <p class="sub">The floating toolbar sits above the chat. Collapse it with the chevron when you don't need it.</p>
           </div>

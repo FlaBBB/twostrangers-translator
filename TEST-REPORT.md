@@ -19,7 +19,7 @@ Chrome 151 stable ignores `--load-extension`, so extension-loading tests use Pla
 | Suite | Command | Result |
 |---|---|---|
 | Unit | `bun run test` | **50 passed** |
-| Browser E2E | `bun run test:e2e` | **54 passed** |
+| Browser E2E | `bun run test:e2e` | **55 passed** |
 | Live smoke | `bun run test:live` | **8 passed** |
 
 ### Unit coverage
@@ -47,7 +47,7 @@ Chrome 151 stable ignores `--load-extension`, so extension-loading tests use Pla
 11. The toolbar drags and remembers its position (`ts:toolbar.pos`).
 11b. The toolbar collapses to the app icon, the icon loads from the extension, it stays collapsed after a reload, and expands again.
 11c. The settings switch hides the toolbar live and restores it.
-12. Options: no Add button, no manual translator; the field opens a list (upward when the field is low), typing filters it, a language adds its countries as tags, a tag removes with `×`, a single country can be added; the footer reports where the toolbar was last active.
+12. Options: no Add button, no manual translator; the field opens a list (upward when the field is low), typing filters it, a language adds its countries as tags, a tag removes with `×`, a single country can be added; the pack button downloads a downloadable pair to "Ready"; the footer reports where the toolbar was last active.
 13. No console errors across the run.
 
 ### Live coverage
