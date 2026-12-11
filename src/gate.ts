@@ -2,6 +2,7 @@ import { baseLang } from "./languages";
 
 export type AutoMode = "always" | "only" | "except";
 export type Override = "auto" | "on" | "off";
+export type CaptionMode = Exclude<Override, "auto">;
 
 /**
  * A language is a shortcut, not a rule: choosing it expands into the countries
@@ -41,6 +42,18 @@ function sameLang(a: string, b: string): boolean {
   if (x === y) return true;
   if (x.startsWith("zh") || y.startsWith("zh")) return false;
   return baseLang(x) === baseLang(y);
+}
+
+/** Resolve the session's initial On/Off from the country rules. */
+export function initialMode(args: {
+  config: AutoConfig;
+  country: string | null;
+  lang: string | null;
+  target: string;
+  supported: boolean;
+}): CaptionMode {
+  if (!args.lang) return autoAllows(args.config, args.country) ? "on" : "off";
+  return decide({ ...args, override: "auto" }).translate ? "on" : "off";
 }
 
 /**

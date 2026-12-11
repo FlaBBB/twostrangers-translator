@@ -14,8 +14,8 @@ Translation runs fully on-device through one of two local engines:
 - Works with both chat layouts the site ships: the legacy `/chat` shell and the newer full-page `.chat-page` chat.
 - Adds a small caption under each incoming message, in the language you read.
 - Leaves the stranger's text exactly as written — no replacement, no rewriting.
-- Lets you choose when captions appear on their own: always, only for certain countries, or all except them. Picking a language adds every country where it is main, as removable tags. Those rules also decide which language packs the one-click download fetches.
-- Gives each chat a one-click override (`Auto → On → Off`) from a draggable toolbar that resets when you meet someone new.
+- Lets you choose the start state for new chats: On everywhere, only for certain countries, or all except them. Picking a language adds every country where it is main, as removable tags. Those rules also decide which language packs the one-click download fetches.
+- Starts each chat On or Off from your country rules; the draggable toolbar then toggles only On ↔ Off. A blacklisted country starts Off and can be turned On for that chat; a foreign country such as Japan starts On when your language is English.
 - Opens a draggable translation bar: your language → the stranger's, both changeable, with copy and insert-into-chat.
 - Adds `+` to a message that was skipped, to translate just that one; `!` when the language is outside the 39 supported tags.
 - Clicking the extension icon opens settings; there is no popup duplicating the in-chat controls.
@@ -67,7 +67,7 @@ The extension is not published to the Chrome Web Store.
 
 | Surface | What it does |
 |---|---|
-| Toolbar (page, draggable) | Mounts on every page of the site. `Auto` / `On` / `Off` for this chat, open the translation bar, open settings. When packs are missing it reads **Download packs** and points at settings. Collapse it with the chevron; collapsed it shows the app icon, and both position and state are remembered. |
+| Toolbar (page, draggable) | Mounts on every page of the site. Shows `On` / `Off` for this chat; the start state comes from the country rules, then the button toggles only On ↔ Off. Opens the translation bar and settings. When packs are missing it reads **Download packs** and points at settings. Collapse it with the chevron; collapsed it shows the app icon, and both position and state are remembered. |
 | Translation bar | Your language → theirs, swap, translate, copy, insert into the composer. The target follows the stranger's country/language on open and when the match changes; a stale saved language cannot pin the wrong target. If the pair's pack is not downloaded it explains that and links to settings instead of starting a download. |
 | Options (icon click) | Engine choice (NLLB default, Bergamot fallback), model choice (600M default / 1.3B quality), readiness line, caption rules that scope the packs, one-click download of both directions for every allowed pack, with progress, Clear cache, Transformers.js model manager with WebGPU badge, target language, country picker, toolbar switch. |
 | Caption | `JP Hello there` — the badge shows why it translated (country, or `•` forced). Missing packs render a red notice plus **Open Settings**. |
@@ -135,7 +135,7 @@ bun run test:live   # live site smoke test
 bun run test:all    # all three
 ```
 
-Current status: **100 unit, 96 browser, 8 live — all passing.** Details in [TEST-REPORT.md](TEST-REPORT.md).
+Current status: **104 unit, 102 browser, 8 live — all passing.** Details in [TEST-REPORT.md](TEST-REPORT.md).
 
 The E2E suite loads the real extension into Chromium and drives a local replica of the site (`test/site/`). A page-local `ts:fake` flag swaps in a deterministic engine, including "downloadable / not downloaded" modes for the gate. Run the replica by hand:
 

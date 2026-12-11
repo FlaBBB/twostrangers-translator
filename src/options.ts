@@ -297,20 +297,20 @@ function renderTags() {
 function renderNote() {
   const { mode, countries } = settings.autoTranslate;
   if (mode === "always") {
-    modeNote.textContent = "Every language translates. Choose “Only these” or “All except these” to limit it.";
+    modeNote.textContent = "Captions start On in every new chat. Choose “Only these” or “All except these” to limit it.";
     return;
   }
   if (mode === "only") {
     modeNote.textContent =
       countries.length === 0
-        ? "Nothing translates automatically yet — add a language or country below, or use the toolbar in a chat."
-        : `Only messages from ${countries.length} ${countries.length === 1 ? "country" : "countries"} translate automatically. The toolbar can still force one chat.`;
+        ? "Captions start Off in every new chat — add a language or country below."
+        : `Captions start On only for ${countries.length} ${countries.length === 1 ? "country" : "countries"}. The toolbar can turn them On for a chat.`;
     return;
   }
   modeNote.textContent =
     countries.length === 0
-      ? "Nothing is excluded, so everything translates automatically."
-      : `Everything except ${countries.length} ${countries.length === 1 ? "country" : "countries"} translates automatically.`;
+      ? "Nothing is excluded, so captions start On in every new chat."
+      : `Captions start On everywhere except ${countries.length} ${countries.length === 1 ? "country" : "countries"}.`;
 }
 
 function render() {

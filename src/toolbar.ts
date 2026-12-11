@@ -1,8 +1,8 @@
 import { makeDraggable } from "./drag";
-import type { Override } from "./gate";
+import type { CaptionMode } from "./gate";
 
 export type ToolbarState = {
-  mode: Override;
+  mode: CaptionMode;
   target: string;
   country: string | null;
   ready: boolean;
@@ -217,7 +217,7 @@ export function createToolbar(handlers: ToolbarHandlers) {
   let noticeActive = false;
 
   function update(next: ToolbarState) {
-    const modeLabel = { auto: "Auto", on: "On", off: "Off" }[next.mode];
+    const modeLabel = next.mode === "on" ? "On" : "Off";
     noticeActive = Boolean(next.notice);
     if (noticeActive) {
       state.disabled = false;
@@ -234,7 +234,7 @@ export function createToolbar(handlers: ToolbarHandlers) {
       state.title = next.error
         ? next.error
         : next.ready
-          ? `Captions: ${modeLabel}${where}. Click to switch Auto → On → Off.`
+          ? `Captions: ${modeLabel}${where}. Click to switch On ↔ Off.`
           : "Open a chat to turn captions on.";
     }
     setup.hidden = !next.setup;

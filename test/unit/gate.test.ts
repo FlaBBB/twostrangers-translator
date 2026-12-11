@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { autoAllows, configHits, decide, type AutoConfig } from "../../src/gate";
+import { autoAllows, configHits, decide, initialMode, type AutoConfig } from "../../src/gate";
 import { countriesForLanguage } from "../../src/languages";
 
 const always: AutoConfig = { mode: "always", countries: [] };
@@ -71,6 +71,43 @@ describe("auto modes", () => {
 
   test("except with an empty list allows everything", () => {
     expect(autoAllows({ mode: "except", countries: [] }, "KR")).toBe(true);
+  });
+});
+
+describe("session start policy", () => {
+  const args = { config: always, country: "JP", lang: "ja", target: "en", supported: true };
+
+  test("a foreign country starts on", () => {
+    expect(initialMode(args)).toBe("on");
+  });
+
+  test("a blacklisted country starts off", () => {
+    expect(
+      initialMode({
+        ...args,
+        config: { mode: "except", countries: ["ID"] },
+        country: "ID",
+        lang: "id",
+        supported: true,
+      }),
+    ).toBe("off");
+  });
+
+  test("an English-speaking country with an English target starts off", () => {
+    expect(initialMode({ ...args, country: "US", lang: "en", supported: false })).toBe("off");
+  });
+
+  test("unknown country follows the mode", () => {
+    expect(initialMode({ ...args, country: null, lang: null, supported: false })).toBe("on");
+    expect(
+      initialMode({
+        ...args,
+        config: { mode: "only", countries: ["JP"] },
+        country: null,
+        lang: null,
+        supported: false,
+      }),
+    ).toBe("off");
   });
 });
 

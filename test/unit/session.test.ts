@@ -19,10 +19,11 @@ describe("session notes", () => {
     expect(isPeerLeftNote("The stranger left.")).toBe(true);
   });
 
-  test("new sessions start neutral", () => {
+  test("new sessions start on until the country resolver runs", () => {
     const a = createSession();
     const b = createSession();
-    expect(a.override).toBe("auto");
+    expect(a.override).toBe("on");
+    expect(a.manual).toBe(false);
     expect(a.country).toBeNull();
     expect(a.id).not.toBe(b.id);
   });

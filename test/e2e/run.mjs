@@ -133,7 +133,7 @@ try {
   // 2. Toolbar is the only chrome; setup is gone once onboarded.
   check("toolbar injected", (await page.locator(".ts-toolbar").count()) === 1);
   check("setup button hidden once onboarded", !(await page.locator(".ts-toolbar .setup").isVisible()));
-  check("toolbar states the mode", (await page.locator(".ts-toolbar .label").textContent()) === "Auto");
+  check("toolbar states the mode", (await page.locator(".ts-toolbar .label").textContent()) === "On");
   check("state enables once a chat mounts", !(await page.locator(".ts-toolbar .state").isDisabled()));
 
   const [settingsPage] = await Promise.all([
@@ -167,7 +167,7 @@ try {
     .locator(".msg.them .ts-caption-host .text", { hasText: "Hello there" })
     .waitFor({ timeout: 8000 });
   check("caption downloads and translates in place", true);
-  await gateChat.locator(".ts-toolbar .label", { hasText: "Auto" }).waitFor({ timeout: 4000 });
+  await gateChat.locator(".ts-toolbar .label", { hasText: "On" }).waitFor({ timeout: 4000 });
   check("toolbar clears download notice after in-place pack download", true);
 
   await gateChat.locator('[aria-label="Open translation bar"]').click();
@@ -197,7 +197,7 @@ try {
       location.origin,
     ),
   );
-  await lateThread.locator(".ts-toolbar .label", { hasText: "Auto" }).waitFor({ timeout: 4000 });
+  await lateThread.locator(".ts-toolbar .label", { hasText: "On" }).waitFor({ timeout: 4000 });
   check("a matched signal readies the toolbar", true);
   await lateThread.waitForFunction(
     () =>
@@ -230,7 +230,7 @@ try {
   const classThread = await context.newPage();
   await classThread.goto(`${ORIGIN}/class-thread`, { waitUntil: "domcontentloaded" });
   await classThread.locator(".ts-toolbar").waitFor();
-  await classThread.locator(".ts-toolbar .label", { hasText: "Auto" }).waitFor({ timeout: 5000 });
+  await classThread.locator(".ts-toolbar .label", { hasText: "On" }).waitFor({ timeout: 5000 });
   check("a thread without the old id is adopted", true);
   await classThread.close();
 
@@ -239,7 +239,7 @@ try {
   newChat.on("pageerror", (error) => errors.push(error.stack ?? String(error)));
   await newChat.goto(`${ORIGIN}/new-chat`, { waitUntil: "domcontentloaded" });
   await newChat.locator(".ts-toolbar").waitFor();
-  await newChat.locator(".ts-toolbar .label", { hasText: "Auto" }).waitFor({ timeout: 5000 });
+  await newChat.locator(".ts-toolbar .label", { hasText: "On" }).waitFor({ timeout: 5000 });
   check("the new chat UI is detected", true);
   await newChat
     .locator(".msg--them .ts-caption-host .text", { hasText: "[en] こんにちは" })
@@ -283,7 +283,6 @@ try {
     );
   });
   await newChat.waitForFunction(() => document.documentElement.dataset.tsCountry === "PY");
-  await newChat.locator(".ts-toolbar .state").click(); // Auto -> On
   await newChat.evaluate(() => {
     window.postMessage({ __ts_ws: { t: "stop" } }, location.origin);
   });
@@ -377,6 +376,8 @@ try {
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.locator(".ts-toolbar").waitFor();
   await page.evaluate(() => ts.connect("KR", "South Korea"));
+  await page.waitForTimeout(200);
+  check("only rule starts Off", (await page.locator(".ts-toolbar .label").textContent()) === "Off");
   await page.evaluate(() => ts.them("안녕하세요"));
   await page.waitForTimeout(400);
   check("package rule blocks Korean", (await captionText(0).count()) === 0);
@@ -390,26 +391,36 @@ try {
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.locator(".ts-toolbar").waitFor();
   await page.evaluate(() => ts.connect("KR", "South Korea"));
+  await page.waitForTimeout(200);
+  check("blacklisted country starts Off", (await page.locator(".ts-toolbar .label").textContent()) === "Off");
   await page.evaluate(() => ts.them("안녕하세요"));
   await page.waitForTimeout(400);
   check("Korean package suppresses Korean", (await captionText(0).count()) === 0);
   await page.evaluate(() => ts.connect("JP", "Japan"));
+  await page.waitForTimeout(200);
+  check("allowed country starts On", (await page.locator(".ts-toolbar .label").textContent()) === "On");
   await page.evaluate(() => ts.them("こんにちは"));
   check("same rule leaves Japanese alone", (await waitCaption(0)) === "Hello there");
 
   // 8. Toolbar override, and Next resets it.
   await page.evaluate(() => ts.connect("KR", "South Korea"));
+  await page.waitForTimeout(200);
+  check("excluded country starts Off", (await page.locator(".ts-toolbar .label").textContent()) === "Off");
   await page.evaluate(() => ts.them("안녕하세요"));
   await page.waitForTimeout(400);
-  await page.locator(".ts-toolbar .state").click(); // Auto -> On
+  await page.locator(".ts-toolbar .state").click(); // Off -> On
   check("toolbar shows On", (await page.locator(".ts-toolbar .label").textContent()) === "On");
   check("override translates skipped message", (await waitCaption(0)).startsWith("[en]"));
+  await page.locator(".ts-toolbar .state").click(); // On -> Off
+  check("the toggle has no Auto state", (await page.locator(".ts-toolbar .label").textContent()) === "Off");
+  await page.locator(".ts-toolbar .state").click(); // Off -> On
+  check("the toggle returns to On", (await page.locator(".ts-toolbar .label").textContent()) === "On");
   await page.evaluate(() => ts.them("반갑습니다"));
   check("override forces a caption", (await waitCaption(1)).startsWith("[en]"));
   await page.evaluate(() => ts.next());
   await page.evaluate(() => ts.connect("KR", "South Korea"));
   await page.waitForTimeout(300);
-  check("Next resets the override", (await page.locator(".ts-toolbar .label").textContent()) === "Auto");
+  check("Next resets the override", (await page.locator(".ts-toolbar .label").textContent()) === "Off");
 
   // 9. Unsupported language and own messages.
   await setSettings({ autoTranslate: { mode: "always", countries: [] } });

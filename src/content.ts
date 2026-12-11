@@ -5,7 +5,7 @@ import { badgeFor, createCaption } from "./caption";
 import { createEngine, type Pair } from "./engine";
 import { SerialQueue } from "./queue";
 import { parseSignal } from "./signal";
-import { decide } from "./gate";
+import { autoAllows, decide, initialMode } from "./gate";
 import { LANGUAGES, baseLang, langsForCountry, replyTargetFor } from "./languages";
 import { hasLetters, mask, unmask } from "./mask";
 import { isEngineReadyForTarget } from "./readiness";
@@ -81,10 +81,10 @@ const bar = createBar({
 const toolbar = createToolbar({
   onCycle() {
     if (!chatMounted && !sessionActive) return;
-    session.override =
-      session.override === "auto" ? "on" : session.override === "on" ? "off" : "auto";
+    session.override = session.override === "on" ? "off" : "on";
+    session.manual = true;
     updateToolbar();
-    if (session.override === "on" || session.override === "auto") {
+    if (session.override === "on") {
       reprocessThread(new Set(["not-auto", "override-off", "no-language", "error"]));
     }
   },
@@ -120,9 +120,38 @@ function updateToolbar(error?: string) {
   });
 }
 
+/** Resolve the one-time auto state from the session's country/language. */
+function resolveSessionMode(): void {
+  const target = settings.target;
+  const targetBase = baseLang(target);
+  const country = session.country;
+  const countryLangs = country ? langsForCountry(country) : [];
+  const foreign = countryLangs.filter((lang) => baseLang(lang) !== targetBase);
+  const peerLang =
+    session.peerLang && baseLang(session.peerLang) !== targetBase ? session.peerLang : null;
+  const probe = peerLang ?? foreign[0] ?? null;
+
+  if (probe) {
+    session.override = initialMode({
+      config: settings.autoTranslate,
+      country,
+      lang: probe,
+      target,
+      supported: Boolean(pairFor(probe, target)),
+    });
+  } else if (country) {
+    // A country that only speaks the target (or has no supported language)
+    // starts off; the user can still toggle it on for this chat.
+    session.override = "off";
+  } else {
+    session.override = autoAllows(settings.autoTranslate, null) ? "on" : "off";
+  }
+}
+
 function resetSession(country: string | null = null) {
   session = createSession();
   session.country = country;
+  resolveSessionMode();
   bar.update(true);
   updateToolbar();
 }
@@ -460,6 +489,7 @@ function start(thread: HTMLElement) {
       const country = countryFromText(text);
       if (country && !session.country) {
         session.country = country;
+        if (!session.manual) resolveSessionMode();
         document.documentElement.dataset.tsCountry = country;
         bar.update(true);
         updateToolbar();
@@ -551,6 +581,7 @@ function listenForSignals() {
     } else if (signal.type === "peer-country") {
       if (signal.country) {
         session.country = signal.country;
+        if (!session.manual) resolveSessionMode();
         document.documentElement.dataset.tsCountry = signal.country;
         bar.update(true);
       }
@@ -596,7 +627,13 @@ chrome.runtime.onMessage.addListener((message: unknown, _sender, reply) => {
     return true;
   }
   if (msg?.type === "ts:override" && typeof msg.value === "string") {
-    session.override = msg.value === "on" || msg.value === "off" ? msg.value : "auto";
+    if (msg.value === "on" || msg.value === "off") {
+      session.override = msg.value;
+      session.manual = true;
+    } else if (msg.value === "auto") {
+      session.manual = false;
+      resolveSessionMode();
+    }
     updateToolbar();
     reply({ ok: true });
     return true;
@@ -685,6 +722,7 @@ chrome.storage.onChanged.addListener((changes) => {
     settings = next;
     engine.setKind(settings.engine);
     engine.setModel(settings.model);
+    if (!session.manual) resolveSessionMode();
     if (engineChanged || changes.tsDownloadedState) cache.clear();
     syncToolbar();
     bar.update();
@@ -726,6 +764,7 @@ async function init() {
 
   engine.setKind(settings.engine);
   engine.setModel(settings.model);
+  resolveSessionMode();
   await refreshReadiness();
   document.body.append(bar.host);
   syncToolbar();

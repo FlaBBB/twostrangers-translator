@@ -17,8 +17,8 @@ Chrome 151 stable ignores `--load-extension`, so extension-loading tests use Pla
 
 | Suite | Command | Result |
 |---|---|---|
-| Unit | `bun run test` | **100 passed** |
-| Browser E2E | `bun run test:e2e` | **96 passed** |
+| Unit | `bun run test` | **104 passed** |
+| Browser E2E | `bun run test:e2e` | **102 passed** |
 | Live smoke | `bun run test:live` | **8 passed** |
 
 ### Unit coverage
@@ -46,7 +46,7 @@ Chrome 151 stable ignores `--load-extension`, so extension-loading tests use Pla
 5. URLs survive translation; captions carry `dir="auto"`; captions are not selectable.
 6. `only JP` blocks a Korean connection; the `+` action translates one message without changing session state.
 7. `except KR` suppresses Korean and leaves Japanese alone (country rules, not message-language rules).
-8. Toolbar override (`Auto → On`) forces a caption; `Next` resets it to `Auto`.
+8. The toolbar has only On/Off. A blacklisted/excluded country starts Off; an allowed foreign country starts On; toggling Off→On translates skipped messages and On→Off→On never shows Auto; `Next` re-resolves the start state.
 9. Unsupported language shows `!`, never a caption; own messages are never captioned.
 9b. A late-mounted thread is adopted, a thread without `#thread` is found via its shell class, a `matched` signal readies the toolbar and carries `KR`, and the late thread receives captions.
 9c. **The newer full-page chat** (`.chat-page`, `.msg--them`, direct message text, no `.bubble`) is detected; its first and later messages receive captions, and the peer banner sets the `PY` country badge.
@@ -67,7 +67,7 @@ Beyond the fake-engine suites, the real Bergamot path was exercised in Playwrigh
 | Download `ja-en` (model + shortlist + vocab, gzip) | 54.8 MB installed; progress 12 → 96%; hash-verified; `Ready — translations active locally` |
 | WASM worker init + model load in offscreen | succeeded under MV3 CSP with `wasm-unsafe-eval` |
 | `ts:engine:translate` ja→en for `こんにちは` | `hello` |
-| Full chat caption path, no fakes (`?real=1` replica) | toolbar `Auto`, caption `hello`, original untouched |
+| Full chat caption path, no fakes (`?real=1` replica) | toolbar `On`, caption `hello`, original untouched |
 | Real batch containing an unavailable direction (Japan + Croatia) | Croatian shown as `One-way`; scope required `ja-en`, `en-ja`, `en-hr`; **Download 3 packs** ran three directions in parallel and finished in **22 s**; `3/3 packs`, `Translations ready`, no error toast, **Clear cache** visible |
 | Live matchmaking bridge | `window.__tsWsHooked === true`; a `matched`/KR signal sets `data-ts-signal=matched` and `data-ts-country=KR` |
 | Per-model cache selection with the real 600M cache | 600M showed **Translations ready**; the 1.3B option showed **Translation is off** and **Download 1.3B model**; switching back to 600M was ready again |
