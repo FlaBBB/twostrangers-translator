@@ -99,8 +99,10 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .bar[data-collapsed="1"] .state,
 .bar[data-collapsed="1"] .icon:not(.collapse),
 .bar[data-collapsed="1"] .setup { display: none; }
-.bar[data-collapsed="1"] .collapse { color: var(--ink); }
-.bar[data-collapsed="1"] .collapse svg { transform: rotate(180deg); }
+.collapse .logo { display: none; width: 26px; height: 26px; border-radius: 7px; }
+.bar[data-collapsed="1"] .collapse { color: var(--ink); width: 38px; height: 38px; }
+.bar[data-collapsed="1"] .collapse svg { display: none; }
+.bar[data-collapsed="1"] .collapse .logo { display: block; }
 [data-dragging="1"] { cursor: grabbing; }
 @media (prefers-reduced-motion: no-preference) {
   .state, .icon, .setup { transition: background 140ms ease-out, transform 140ms ease-out; }
@@ -160,6 +162,13 @@ export function createToolbar(handlers: ToolbarHandlers) {
   collapse.className = "icon collapse";
   collapse.type = "button";
   collapse.innerHTML = ICONS.collapse;
+  const logo = document.createElement("img");
+  logo.className = "logo";
+  logo.src = chrome.runtime.getURL("icons/icon-32.png");
+  logo.alt = "";
+  logo.width = 26;
+  logo.height = 26;
+  collapse.append(logo);
 
   bar.append(grip, state, openBar, settings, setup, collapse);
   root.append(style, bar);

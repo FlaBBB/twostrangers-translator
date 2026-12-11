@@ -39,7 +39,7 @@ The extension is not published to the Chrome Web Store.
 
 | Surface | What it does |
 |---|---|
-| Toolbar (page, draggable) | Mounts on every page of the site; outside a chat it reads `No chat` until you are matched. Then `Auto` / `On` / `Off` for this chat, open the translation bar, open settings. Collapse it with the chevron; position and collapse state are remembered. |
+| Toolbar (page, draggable) | Mounts on every page of the site; outside a chat it reads `No chat` until you are matched. Then `Auto` / `On` / `Off` for this chat, open the translation bar, open settings. Collapse it with the chevron; collapsed it shows the app icon, and both position and state are remembered. |
 | Translation bar | Your language → theirs, swap, translate, copy, insert into the composer. |
 | Options (icon click) | Target language, auto mode, one filterable field that adds a language's countries or a single country, removable tags, a switch for the floating toolbar, setup card. No manual translator — that lives in the bar. |
 | Caption | `JP Hello there` — the badge shows why it translated (country, or `•` forced). |
@@ -79,7 +79,7 @@ bun run test:live   # live site smoke test
 bun run test:all    # all three
 ```
 
-Current status: **48 unit, 48 browser, 7 live — all passing.** Details in [TEST-REPORT.md](TEST-REPORT.md).
+Current status: **49 unit, 53 browser, 7 live — all passing.** Details in [TEST-REPORT.md](TEST-REPORT.md).
 
 The E2E suite loads the real extension into Chromium and drives a local replica of the site (`test/site/`), with a deterministic engine enabled by a page-local flag. Run the replica by hand:
 

@@ -53,7 +53,7 @@ const toolbar = createToolbar({
     updateToolbar();
   },
   onOpenSettings() {
-    chrome.runtime.openOptionsPage().catch(() => undefined);
+    chrome.runtime.sendMessage({ type: "ts:open-settings" }).catch(() => undefined);
   },
 });
 
@@ -84,6 +84,15 @@ function attachCaption(bubble: HTMLElement, badge: string) {
   return caption;
 }
 
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  const { promise: timeout, reject } = Promise.withResolvers<T>();
+  const timer = setTimeout(() => reject(new Error("timeout")), ms);
+  return Promise.race([
+    promise.finally(() => clearTimeout(timer)),
+    timeout,
+  ]);
+}
+
 async function translateInto(
   bubble: HTMLElement,
   text: string,
@@ -111,7 +120,7 @@ async function translateInto(
 
   const masked = mask(text);
   try {
-    const raw = await engine.translate(pair, masked.text);
+    const raw = await withTimeout(engine.translate(pair, masked.text), 30_000);
     const restored = unmask(raw, masked.slots);
     if (!restored.ok) {
       caption.setText("couldn't translate links safely", "error", "Protected parts were lost in translation");

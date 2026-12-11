@@ -18,8 +18,8 @@ Chrome 151 stable ignores `--load-extension`, so extension-loading tests use Pla
 
 | Suite | Command | Result |
 |---|---|---|
-| Unit | `bun run test` | **48 passed** |
-| Browser E2E | `bun run test:e2e` | **48 passed** |
+| Unit | `bun run test` | **49 passed** |
+| Browser E2E | `bun run test:e2e` | **53 passed** |
 | Live smoke | `bun run test:live` | **7 passed** |
 
 ### Unit coverage
@@ -43,9 +43,9 @@ Chrome 151 stable ignores `--load-extension`, so extension-loading tests use Pla
 7. `except KR` suppresses Korean and leaves Japanese alone (country rules, not message-language rules).
 8. Toolbar override (`Auto → On`) forces a caption; `Next` resets it to `Auto`.
 9. Unsupported language shows `!`, never a caption; own messages are never captioned.
-10. Translation bar defaults to my language → the stranger's, translates, and inserts into the composer.
+10. Translation bar defaults to my language → the stranger's, translates, inserts into the composer, closes with × and with Escape.
 11. The toolbar drags and remembers its position (`ts:toolbar.pos`).
-11b. The toolbar collapses to a launcher, stays collapsed after a reload, and expands again.
+11b. The toolbar collapses to the app icon, the icon loads from the extension, it stays collapsed after a reload, and expands again.
 11c. The settings switch hides the toolbar live and restores it.
 12. Options: no Add button, no manual translator; the field opens a list (upward when the field is low), typing filters it, a language adds its countries as tags, a tag removes with `×`, a single country can be added; the footer reports where the toolbar was last active.
 13. No console errors across the run.
@@ -84,6 +84,10 @@ Chrome 151 stable ignores `--load-extension`, so extension-loading tests use Pla
 | Two-step add | Search field plus select plus Add button | One combobox: click opens the list, typing filters, selection adds immediately |
 | Unstyled field | The combobox rendered at browser default width and border | Text inputs joined the shared control styles |
 | List opened downward | The list ran off the bottom of the viewport near the page end | Opens upward when there is room above; height clamped to available space |
+| Dead settings button | `chrome.runtime.openOptionsPage` is not available in a content script, so the click did nothing | The toolbar messages the worker, which opens the options page |
+| Stuck on Translating… | A downloadable language pack made `translate()` wait forever with no progress and no timeout | Availability check, `prepare()` with download progress, 60 s translate timeout, 180 s download timeout |
+| Blocked queue | A hung `Translator.create()` blocked every later translation | `create()` is raced with a 90 s deadline and the cache entry is dropped on failure |
+| Dead close button | The drag handle captured the pointer, so clicks on × never reached it | Drag ignores controls inside the handle, except the handle itself |
 | Rebuild broke the loaded extension | `dist/` was deleted and recreated on every build, so Chrome marked the unpacked extension broken until a manual reload | Build writes in place and removes only generated files |
 | Silent injection failure | No way to tell whether the content script ran | Content writes a heartbeat; settings shows "Toolbar active on … · just now" |
 

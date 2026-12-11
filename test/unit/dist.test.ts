@@ -22,6 +22,12 @@ describe("shipped manifest", () => {
     expect(manifest.content_scripts[0].js).toEqual(["content.js"]);
   });
 
+  test("the logo is web-accessible on the one origin", () => {
+    expect(manifest.web_accessible_resources).toEqual([
+      { resources: ["icons/*"], matches: ["https://twostrangers.pages.dev/*"] },
+    ]);
+  });
+
   test("the icon opens settings instead of a popup", () => {
     expect(manifest.action.default_popup).toBeUndefined();
     const background = readFileSync(join(DIST, "background.js"), "utf8");

@@ -30,6 +30,7 @@ if (dev) {
   manifest.name += " (dev)";
   manifest.content_scripts[0].matches.push("http://127.0.0.1/*", "http://localhost/*");
   manifest.host_permissions.push("http://127.0.0.1/*", "http://localhost/*");
+  manifest.web_accessible_resources[0].matches.push("http://127.0.0.1/*", "http://localhost/*");
 }
 await writeFile(`${out}/manifest.json`, `${JSON.stringify(manifest, null, 2)}\n`);
 

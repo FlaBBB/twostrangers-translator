@@ -49,7 +49,7 @@ const STYLE = `
 }
 .head:active { cursor: grabbing; }
 .title { font-weight: 600; font-size: 13px; letter-spacing: 0.01em; }
-.hint { color: var(--muted); font-size: 11px; margin-left: auto; }
+
 .close {
   all: unset; display: grid; place-items: center; width: 26px; height: 26px;
   border-radius: 7px; cursor: pointer; color: var(--muted);
@@ -129,14 +129,12 @@ export function createBar(options: BarOptions) {
   const title = document.createElement("span");
   title.className = "title";
   title.textContent = "Translate";
-  const hint = document.createElement("span");
-  hint.className = "hint";
   const close = document.createElement("button");
   close.className = "close";
   close.type = "button";
   close.innerHTML = ICON_CLOSE;
   close.setAttribute("aria-label", "Close translator");
-  head.append(title, hint, close);
+  head.append(title, close);
 
   const body = document.createElement("div");
   body.className = "body";
@@ -244,6 +242,12 @@ export function createBar(options: BarOptions) {
     resultActions.hidden = state !== "done";
   }
 
+  function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+    const { promise: timeout, reject } = Promise.withResolvers<T>();
+    const timer = setTimeout(() => reject(new Error(message)), ms);
+    return Promise.race([promise.finally(() => clearTimeout(timer)), timeout]);
+  }
+
   async function run() {
     const value = text.value.trim();
     if (!value) {
@@ -259,10 +263,39 @@ export function createBar(options: BarOptions) {
           ? ((await options.engine.detect(value))?.lang ?? null)
           : fromSelect.value;
       if (!source) throw new Error("detect");
-      const translated = await options.engine.translate({ from: source, to: target }, value);
+
+      const pair = { from: source, to: target };
+      const availability = await options.engine.availability(pair);
+      if (availability === "unavailable") {
+        setResult("This pair isn't available on this browser.", "error");
+        return;
+      }
+      if (availability !== "available") {
+        go.textContent = "Downloading…";
+        setResult("Downloading the language pack…", "empty");
+        await withTimeout(
+          options.engine.prepare(pair, (progress) =>
+            setResult(`Downloading the language pack… ${Math.round(progress * 100)}%`, "empty"),
+          ),
+          180_000,
+          "download",
+        );
+        go.textContent = "Translating…";
+      }
+
+      const translated = await withTimeout(
+        options.engine.translate(pair, value),
+        60_000,
+        "translate",
+      );
       setResult(translated, "done");
-    } catch {
-      setResult("Couldn't translate this pair. Try another language.", "error");
+    } catch (error) {
+      setResult(
+        String(error).includes("download")
+          ? "The language pack didn't download. Check your connection and try again."
+          : "Couldn't translate this pair. Try another language.",
+        "error",
+      );
     } finally {
       go.disabled = false;
       go.textContent = "Translate";
@@ -274,7 +307,6 @@ export function createBar(options: BarOptions) {
     host.style.display = "block";
     panel.classList.add("open");
     applyDefaults(true);
-    hint.textContent = "Esc to close";
     text.focus();
   }
 

@@ -99,6 +99,18 @@ try {
   check("toolbar states the mode", (await page.locator(".ts-toolbar .label").textContent()) === "Auto");
   check("state enables once a chat mounts", !(await page.locator(".ts-toolbar .state").isDisabled()));
 
+  const [settingsPage] = await Promise.all([
+    context.waitForEvent("page"),
+    page.locator('.ts-toolbar [aria-label="Open settings"]').click(),
+  ]);
+  await settingsPage.waitForLoadState("domcontentloaded");
+  check(
+    "the settings button opens the options page",
+    settingsPage.url().includes("options.html"),
+    settingsPage.url(),
+  );
+  await settingsPage.close();
+
   // 3. A Japanese message gets a translated caption and a country badge.
   await page.evaluate(() => ts.connect("JP", "Japan"));
   await page.evaluate(() => ts.them("こんにちは"));
@@ -196,6 +208,13 @@ try {
   await page.locator(".ts-bar .ghost", { hasText: "Insert into chat" }).click();
   check("bar inserts into the composer", (await page.locator("#input").inputValue()) === "[ja] Hello");
 
+  await page.locator(".ts-bar .close").click();
+  check("bar closes with ×", !(await page.locator(".ts-bar .panel").isVisible()));
+  await page.locator('[aria-label="Open translation bar"]').click();
+  await page.locator(".ts-bar .panel.open").waitFor();
+  await page.locator(".ts-bar textarea").press("Escape");
+  check("bar closes with Escape", !(await page.locator(".ts-bar .panel").isVisible()));
+
   // 11. Drag moves the toolbar and persists.
   const before = await page.locator(".ts-toolbar").evaluate((el) => el.getBoundingClientRect().left);
   const grip = page.locator(".ts-toolbar .grip");
@@ -214,6 +233,12 @@ try {
   // 11b. The toolbar collapses to a launcher and remembers it.
   await page.locator(".ts-toolbar .collapse").click();
   check("toolbar collapses", !(await page.locator(".ts-toolbar .state").isVisible()));
+  const logo = page.locator(".ts-toolbar .collapse .logo");
+  check("collapsed launcher shows the logo", await logo.isVisible());
+  check(
+    "logo loads from the extension",
+    await logo.evaluate((img) => img.complete && img.naturalWidth > 0),
+  );
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.locator(".ts-toolbar").waitFor();
   check("collapse persists", !(await page.locator(".ts-toolbar .state").isVisible()));

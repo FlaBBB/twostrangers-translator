@@ -108,20 +108,30 @@ export class RealEngine implements Engine {
 
   private translator(pair: Pair, onProgress?: (p: number) => void) {
     const key = `${pair.from}>${pair.to}`;
-    let existing = this.translators.get(key);
-    if (!existing) {
-      const api = ai.Translator;
-      if (!api) return Promise.reject(new Error("Translator unavailable"));
-      existing = api.create({
-        sourceLanguage: pair.from,
-        targetLanguage: pair.to,
-        monitor(m) {
-          m.addEventListener("downloadprogress", (e) => onProgress?.(e.loaded));
-        },
+    const existing = this.translators.get(key);
+    if (existing) return existing;
+
+    const api = ai.Translator;
+    if (!api) return Promise.reject(new Error("Translator unavailable"));
+
+    const { promise: deadline, reject } = Promise.withResolvers<never>();
+    const timer = setTimeout(() => reject(new Error("Translator.create timed out")), 90_000);
+    const created = api.create({
+      sourceLanguage: pair.from,
+      targetLanguage: pair.to,
+      monitor(m) {
+        m.addEventListener("downloadprogress", (e) => onProgress?.(e.loaded));
+      },
+    });
+    const guarded = Promise.race([created, deadline])
+      .finally(() => clearTimeout(timer))
+      .catch((error) => {
+        this.translators.delete(key);
+        throw error;
       });
-      this.translators.set(key, existing);
-    }
-    return existing;
+
+    this.translators.set(key, guarded);
+    return guarded;
   }
 }
 

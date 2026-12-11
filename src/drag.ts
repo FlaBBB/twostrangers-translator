@@ -50,6 +50,9 @@ export function makeDraggable(
 
   handle.addEventListener("pointerdown", (event) => {
     if (event.button !== 0) return;
+    const target = event.target as Element | null;
+    const control = target?.closest("button, a, input, select, textarea");
+    if (control && control !== handle) return;
     event.preventDefault();
     handle.setPointerCapture(event.pointerId);
     const rect = host.getBoundingClientRect();
