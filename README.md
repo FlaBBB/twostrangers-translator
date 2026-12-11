@@ -126,7 +126,7 @@ bun run test:live   # live site smoke test
 bun run test:all    # all three
 ```
 
-Current status: **85 unit, 78 browser, 8 live — all passing.** Details in [TEST-REPORT.md](TEST-REPORT.md).
+Current status: **87 unit, 78 browser, 8 live — all passing.** Details in [TEST-REPORT.md](TEST-REPORT.md).
 
 The E2E suite loads the real extension into Chromium and drives a local replica of the site (`test/site/`). A page-local `ts:fake` flag swaps in a deterministic engine, including "downloadable / not downloaded" modes for the gate. Run the replica by hand:
 
@@ -156,6 +156,7 @@ src/
   toolbar.ts     draggable 3-button control
   drag.ts        shared pointer drag + position memory
   options.*      engine cards, download manager, auto mode, country tags
+  pool.ts        bounded worker pool for parallel downloads
   queue.ts       serial async queue
   background.ts  offscreen singleton, storage proxy, message router
   manifest.json  MV3 permissions, CSP, download hosts

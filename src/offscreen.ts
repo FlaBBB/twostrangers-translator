@@ -2,6 +2,7 @@ import { pipeline, env } from "@huggingface/transformers";
 import { detectLocally } from "./detector";
 import { PackNotDownloadedError, type Pair } from "./engine";
 import { bergamotDirectionsFor, floresCode } from "./languages";
+import { runPool } from "./pool";
 import { SerialQueue } from "./queue";
 import { parseDownloadedState, type DownloadedState } from "./readiness";
 import type { EngineKind } from "./settings";
@@ -255,6 +256,8 @@ function hex(buffer: ArrayBuffer): string {
   return [...new Uint8Array(buffer)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+const DOWNLOAD_CONCURRENCY = 3;
+
 async function downloadBergamot(dirs: string[], report: Progress): Promise<void> {
   const registry = await loadRegistry();
   const cache = await caches.open(BERGAMOT_CACHE);
@@ -290,44 +293,98 @@ async function downloadBergamot(dirs: string[], report: Progress): Promise<void>
     part.part === "model" && part.file.uncompressedSize
       ? part.file.uncompressedSize
       : 1_500_000;
-  const total = plans.reduce(
-    (sum, plan) => sum + plan.parts.reduce((inner, part) => inner + weightOf(part), 0),
-    0,
-  );
-  let done = 0;
+  const jobs = plans.map((plan) => {
+    const weights = plan.parts.map(weightOf);
+    return { ...plan, weights, weight: weights.reduce((sum, value) => sum + value, 0) };
+  });
+  const total = jobs.reduce((sum, job) => sum + job.weight, 0);
+  const fractions = new Map<string, number>();
+  let lastEmit = 0;
 
-  for (const plan of plans) {
-    let bytes = 0;
-    for (const { part, file } of plan.parts) {
-      const url = `${registry.baseUrl.replace(/\/$/, "")}/${file.path}`;
-      const response = await fetch(url, { credentials: "omit" });
-      if (!response.ok) throw new Error(`Download failed: ${part} (HTTP ${response.status}).`);
-      const weight = weightOf({ part, file });
-      const compressed = await readWithProgress(response, (fraction) => {
-        report(Math.min(0.99, (done + weight * fraction) / total), `Downloading ${plan.dir}`);
-      });
-      const raw = await gunzip(compressed, file.path.endsWith(".gz"));
-      if (file.uncompressedHash) {
-        const actual = hex(await crypto.subtle.digest("SHA-256", raw));
-        if (actual !== file.uncompressedHash.toLowerCase()) {
-          throw new Error(`Checksum mismatch for ${plan.dir}/${part}.`);
-        }
-      }
-      bytes += raw.byteLength;
-      await cache.put(new Request(partUrl(plan.dir, part)), new Response(raw));
-      done += weight;
-      report(Math.min(0.99, done / total), `Downloading ${plan.dir}`);
+  const emit = (stage: string) => {
+    let loaded = 0;
+    for (const job of jobs) loaded += job.weight * (fractions.get(job.dir) ?? 0);
+    const value = Math.min(0.99, loaded / total);
+    const now = performance.now();
+    // Three downloads report at once; 8fps is plenty and keeps messaging cheap.
+    if (value < 0.995 && now - lastEmit < 120) return;
+    lastEmit = now;
+    report(value, stage);
+  };
+
+  let persistChain = Promise.resolve();
+  const persistPacks = () => {
+    const snapshot = { ...packs };
+    persistChain = persistChain.then(async () => {
+      await storeSet({ [PACKS_KEY]: snapshot });
+      await syncState();
+    });
+    return persistChain;
+  };
+
+  const clearDirParts = async (dir: string) => {
+    const keys = await cache.keys();
+    for (const key of keys) {
+      if (key.url.includes(`/bergamot/${encodeURIComponent(dir)}/`)) await cache.delete(key);
     }
-    packs[plan.dir] = {
-      bytes,
-      parts: plan.parts.map((part) => part.part),
-      modelPath: plans.find((entry) => entry.dir === plan.dir)?.entry.files.model?.path ?? "",
-      at: Date.now(),
-    };
-    await storeSet({ [PACKS_KEY]: packs });
-    await syncState();
-  }
+  };
 
+  const failures: string[] = [];
+  await runPool(jobs, DOWNLOAD_CONCURRENCY, async (job) => {
+    try {
+      let bytes = 0;
+      let doneWeight = 0;
+      for (const [index, part] of job.parts.entries()) {
+        const weight = job.weights[index]!;
+        const url = `${registry.baseUrl.replace(/\/$/, "")}/${part.file.path}`;
+        const response = await fetch(url, { credentials: "omit" });
+        if (!response.ok) {
+          throw new Error(`${part.part} HTTP ${response.status}`);
+        }
+        const compressed = await readWithProgress(response, (fraction) => {
+          fractions.set(
+            job.dir,
+            Math.min(0.99, (doneWeight + weight * fraction) / job.weight),
+          );
+          emit(`Downloading ${job.dir}`);
+        });
+        const raw = await gunzip(compressed, part.file.path.endsWith(".gz"));
+        if (part.file.uncompressedHash) {
+          const actual = hex(await crypto.subtle.digest("SHA-256", raw));
+          if (actual !== part.file.uncompressedHash.toLowerCase()) {
+            throw new Error(`${part.part} checksum mismatch`);
+          }
+        }
+        bytes += raw.byteLength;
+        await cache.put(new Request(partUrl(job.dir, part.part)), new Response(raw));
+        doneWeight += weight;
+        fractions.set(job.dir, Math.min(0.99, doneWeight / job.weight));
+        emit(`Downloading ${job.dir}`);
+      }
+      fractions.set(job.dir, 1);
+      emit(`Downloading ${job.dir}`);
+      packs[job.dir] = {
+        bytes,
+        parts: job.parts.map((part) => part.part),
+        modelPath: job.entry.files.model?.path ?? "",
+        at: Date.now(),
+      };
+      await persistPacks();
+    } catch (error) {
+      failures.push(`${job.dir}: ${error instanceof Error ? error.message : String(error)}`);
+      await clearDirParts(job.dir).catch(() => undefined);
+      fractions.set(job.dir, 1);
+      emit(`Skipped ${job.dir}`);
+    }
+  });
+
+  if (failures.length > 0) {
+    throw new Error(
+      `Could not download ${failures.length} pack${failures.length === 1 ? "" : "s"}: ${failures
+        .slice(0, 3)
+        .join("; ")}`,
+    );
+  }
   report(1, "Ready");
 }
 

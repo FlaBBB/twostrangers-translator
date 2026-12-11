@@ -17,7 +17,7 @@ Chrome 151 stable ignores `--load-extension`, so extension-loading tests use Pla
 
 | Suite | Command | Result |
 |---|---|---|
-| Unit | `bun run test` | **85 passed** |
+| Unit | `bun run test` | **87 passed** |
 | Browser E2E | `bun run test:e2e` | **78 passed** |
 | Live smoke | `bun run test:live` | **8 passed** |
 
@@ -25,6 +25,7 @@ Chrome 151 stable ignores `--load-extension`, so extension-loading tests use Pla
 
 - `gate`: country matching, case folding, unknown country, `always` / `only` / `except`, empty lists, override in both directions, same-language vs unsupported ordering, zh variants.
 - `languages`: 39 entries; country expansion; `baseLang`/`sameLang`/`replyTargetFor`; every tag has a unique FLORES-200 code; `floresCode` exact values (`zh-Hant → zho_Hant`, `no → nob_Latn`); Bergamot directions (`ja→en`, `en→ja`, pivoted `ja→id = ja-en, en-id`, `zh-Hant→ja = zh_hant-en, en-ja`); two-way unions (`ja↔en = ja-en, en-ja`; pivoted `ja↔id = ja-en, en-id, id-en, en-ja`).
+- `pool`: bounded parallelism peaks at the limit, processes every item, and handles a limit larger than the list.
 - `signal`: matched frames read nested and top-level country codes, invalid codes become null, waiting/next/stop/peer-left pass, unknown or non-JSON payloads are ignored.
 - `detector`: Spanish, English and French phrases via ELD; Japanese, Russian and Arabic via script; short noise (`ok`, `haha`) returns null; Nepali stays out of the subset.
 - `readiness`: storage sanitization, target readiness with direct and pivoted packs, `zh-Hant` mapping, Transformers.js model flag, byte formatting.
@@ -66,7 +67,7 @@ Beyond the fake-engine suites, the real Bergamot path was exercised in Playwrigh
 | WASM worker init + model load in offscreen | succeeded under MV3 CSP with `wasm-unsafe-eval` |
 | `ts:engine:translate` ja→en for `こんにちは` | `hello` |
 | Full chat caption path, no fakes (`?real=1` replica) | toolbar `Auto`, caption `hello`, original untouched |
-| Real batch containing an unavailable direction (Japan + Croatia) | Croatian shown as `One-way`; scope required `ja-en`, `en-ja`, `en-hr`; **Download 3 packs** → `3/3 packs`, `Translations ready`, no error toast, **Clear cache** visible |
+| Real batch containing an unavailable direction (Japan + Croatia) | Croatian shown as `One-way`; scope required `ja-en`, `en-ja`, `en-hr`; **Download 3 packs** ran three directions in parallel and finished in **22 s**; `3/3 packs`, `Translations ready`, no error toast, **Clear cache** visible |
 | Live matchmaking bridge | `window.__tsWsHooked === true`; a `matched`/KR signal sets `data-ts-signal=matched` and `data-ts-country=KR` |
 
 Two issues were found and fixed during this validation:
