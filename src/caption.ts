@@ -2,9 +2,11 @@ import type { Decision } from "./gate";
 
 export type CaptionState = "loading" | "done" | "error";
 
+export type CaptionAction = { label: string; onClick(): void };
+
 export type Caption = {
   host: HTMLElement;
-  setText(text: string, state: CaptionState, note?: string): void;
+  setText(text: string, state: CaptionState, note?: string, action?: CaptionAction): void;
 };
 
 const STYLE = `
@@ -33,13 +35,17 @@ const STYLE = `
 .text { min-width: 0; overflow-wrap: anywhere; }
 .text.loading { opacity: 0.5; }
 .text.error { color: #b42318; }
-.retry {
+.action {
   all: unset;
+  flex: none;
   cursor: pointer;
   font-size: 0.78em;
+  font-weight: 600;
   text-decoration: underline;
-  opacity: 0.8;
+  opacity: 0.85;
 }
+.action:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.action[hidden] { display: none !important; }
 .retry:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 `;
 
@@ -63,15 +69,22 @@ export function createCaption(badge: string): Caption {
   const textEl = document.createElement("span");
   textEl.className = "text";
   textEl.dir = "auto";
-  row.append(badgeEl, textEl);
+  const actionEl = document.createElement("button");
+  actionEl.className = "action";
+  actionEl.type = "button";
+  actionEl.hidden = true;
+  row.append(badgeEl, textEl, actionEl);
   wrap.append(row);
   root.append(style, wrap);
 
-  function setText(text: string, state: CaptionState, note?: string) {
+  function setText(text: string, state: CaptionState, note?: string, action?: CaptionAction) {
     textEl.className = `text ${state}`;
     textEl.textContent = text;
     if (note) textEl.title = note;
     else textEl.removeAttribute("title");
+    actionEl.hidden = !action;
+    actionEl.textContent = action?.label ?? "";
+    actionEl.onclick = action ? () => action.onClick() : null;
   }
 
   return { host, setText };

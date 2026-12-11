@@ -1,4 +1,5 @@
-import { cp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 
 const out = "dist";
 const dev = process.env.TS_DEV === "1";
@@ -6,24 +7,30 @@ const dev = process.env.TS_DEV === "1";
 // extension as broken until the user reloads it manually.
 await mkdir(out, { recursive: true });
 for (const file of await readdir(out)) {
-  if (/\.(js|html|css|json)$/.test(file) || file === "icons") {
-    await rm(`${out}/${file}`, { recursive: true, force: true });
+  if (/\.(js|html|css|json)$/.test(file) || file === "icons" || file === "bergamot" || file === "ort") {
+    await rm(join(out, file), { recursive: true, force: true });
   }
 }
 
-const result = await Bun.build({
-  entrypoints: ["src/content.ts", "src/background.ts", "src/options.ts"],
-  outdir: out,
-  target: "browser",
-  format: "iife",
-  minify: true,
-  sourcemap: false,
-});
-
-if (!result.success) {
-  for (const log of result.logs) console.error(log);
-  process.exit(1);
+async function build(entrypoints, format) {
+  const result = await Bun.build({
+    entrypoints,
+    outdir: out,
+    target: "browser",
+    format,
+    minify: true,
+    sourcemap: false,
+  });
+  if (!result.success) {
+    for (const log of result.logs) console.error(log);
+    process.exit(1);
+  }
 }
+
+// Content/background/options stay small and network-free. The ML runtimes are
+// bundled only into the offscreen document.
+await build(["src/content.ts", "src/background.ts", "src/options.ts"], "iife");
+await build(["src/offscreen.ts"], "esm");
 
 const manifest = JSON.parse(await readFile("src/manifest.json", "utf8"));
 if (dev) {
@@ -34,9 +41,37 @@ if (dev) {
 }
 await writeFile(`${out}/manifest.json`, `${JSON.stringify(manifest, null, 2)}\n`);
 
-for (const file of ["src/options.html", "src/ui.css"]) {
+for (const file of ["src/options.html", "src/offscreen.html", "src/ui.css"]) {
   await cp(file, `${out}/${file.split("/").pop()}`);
 }
 await cp("src/icons", `${out}/icons`, { recursive: true });
 
-console.log(`built -> dist/${dev ? " (dev origin enabled)" : ""}`);
+// Executable code is shipped, never fetched: MV3 forbids remote code.
+await mkdir(`${out}/bergamot`, { recursive: true });
+for (const file of [
+  "translator-worker.js",
+  "bergamot-translator-worker.js",
+  "bergamot-translator-worker.wasm",
+]) {
+  await cp(`node_modules/@mkljczk/bergamot-translator/worker/${file}`, `${out}/bergamot/${file}`);
+}
+
+// onnxruntime-web loads these next to each other; wasmPaths points here.
+await mkdir(`${out}/ort`, { recursive: true });
+for (const variant of ["", ".jsep", ".asyncify", ".jspi"]) {
+  for (const extension of ["mjs", "wasm"]) {
+    const file = `ort-wasm-simd-threaded${variant}.${extension}`;
+    await cp(`node_modules/onnxruntime-web/dist/${file}`, `${out}/ort/${file}`);
+  }
+}
+
+const contentSize = (await stat(`${out}/content.js`)).size;
+if (contentSize > 300_000) {
+  console.error(`content.js is ${contentSize} bytes; the ML runtimes must stay out of it.`);
+  process.exit(1);
+}
+const offscreenSize = (await stat(`${out}/offscreen.js`)).size;
+
+console.log(
+  `built -> dist/${dev ? " (dev origin enabled)" : ""} · content ${Math.round(contentSize / 1024)} KB · offscreen ${Math.round(offscreenSize / 1024)} KB`,
+);

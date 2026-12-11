@@ -1,3 +1,7 @@
+import { bergamotDirectionsFor } from "./languages";
+import { EMPTY_DOWNLOADED, parseDownloadedState, type DownloadedState } from "./readiness";
+import type { EngineKind } from "./settings";
+
 export type Pair = { from: string; to: string };
 export type Detection = { lang: string; conf: number };
 export type Availability = "available" | "downloadable" | "downloading" | "unavailable";
@@ -9,35 +13,28 @@ export interface Engine {
   translate(pair: Pair, text: string): Promise<string>;
 }
 
-type DownloadMonitor = {
-  addEventListener(type: "downloadprogress", fn: (e: { loaded: number }) => void): void;
-};
-type TranslatorInstance = {
-  translate(t: string): Promise<string>;
-  destroy?(): void;
-};
-type ApiPair = { sourceLanguage: string; targetLanguage: string };
-type TranslatorCtor = {
-  availability(o: ApiPair): Promise<Availability>;
-  create(o: {
-    sourceLanguage: string;
-    targetLanguage: string;
-    monitor?: (m: DownloadMonitor) => void;
-  }): Promise<TranslatorInstance>;
-};
-type DetectorCtor = {
-  create(o?: { monitor?: (m: DownloadMonitor) => void }): Promise<{
-    detect(t: string): Promise<{ detectedLanguage: string; confidence: number }[]>;
-  }>;
-};
-type AiGlobals = { Translator?: TranslatorCtor; LanguageDetector?: DetectorCtor };
+/** The options page needs more than the content script does. */
+export interface EngineManager extends Engine {
+  kind: EngineKind;
+  setKind(kind: EngineKind): void;
+  listDirs(): Promise<string[]>;
+  downloadDirs(dirs: string[], onProgress?: (p: number) => void): Promise<void>;
+  deleteDirs(dirs: string[]): Promise<void>;
+  downloadModel(onProgress?: (p: number) => void): Promise<void>;
+  deleteModel(): Promise<void>;
+  webgpu(): Promise<boolean>;
+  device(): Promise<"webgpu" | "wasm">;
+  downloaded(): Promise<DownloadedState>;
+  unload(): Promise<void>;
+}
 
-// Chrome installs these on every Window world; the cast is the boundary.
-const ai = globalThis as unknown as AiGlobals;
-
-/** Chrome's API takes sourceLanguage/targetLanguage; our Pair is from/to. */
-export function chromePair(pair: Pair): ApiPair {
-  return { sourceLanguage: pair.from, targetLanguage: pair.to };
+export class PackNotDownloadedError extends Error {
+  readonly dirs: string[];
+  constructor(readonly engine: EngineKind, dirs: string[] = []) {
+    super(`Language pack not downloaded${dirs.length ? `: ${dirs.join(", ")}` : ""}`);
+    this.name = "PackNotDownloadedError";
+    this.dirs = dirs;
+  }
 }
 
 const SCRIPT_LANG: [RegExp, string][] = [
@@ -56,7 +53,7 @@ const SCRIPT_LANG: [RegExp, string][] = [
   [/[\u0400-\u04ff]/, "ru"],
 ];
 
-/** Cheap, deterministic script detection. Latin text returns null: it needs the model. */
+/** Cheap, deterministic script detection. Latin text needs the local model. */
 export function scriptLanguage(text: string): Detection | null {
   for (const [re, lang] of SCRIPT_LANG) {
     if (re.test(text)) return { lang, conf: 0.98 };
@@ -64,95 +61,189 @@ export function scriptLanguage(text: string): Detection | null {
   return null;
 }
 
-class SerialQueue {
-  private tail: Promise<unknown> = Promise.resolve();
-  run<T>(fn: () => Promise<T>): Promise<T> {
-    const next = this.tail.then(fn, fn);
-    this.tail = next.catch(() => undefined);
-    return next;
+type Reply<T> =
+  | { ok: true; value: T }
+  | { ok: false; error?: { code?: string; message?: string; dirs?: string[] } };
+
+let downloadSerial = 0;
+
+async function send<T>(message: Record<string, unknown>): Promise<T> {
+  const reply = (await chrome.runtime.sendMessage(message)) as Reply<T> | undefined;
+  if (!reply) throw new Error("The translation worker is not reachable.");
+  if (!reply.ok) {
+    if (reply.error?.code === "pack-not-downloaded") {
+      throw new PackNotDownloadedError(
+        (message.engine as EngineKind) ?? "bergamot",
+        reply.error.dirs ?? [],
+      );
+    }
+    throw new Error(reply.error?.message ?? "The local engine failed.");
   }
+  return reply.value;
 }
 
-export class RealEngine implements Engine {
-  private detector: Promise<{ detect(t: string): Promise<{ detectedLanguage: string; confidence: number }[]> }> | null = null;
-  private translators = new Map<string, Promise<TranslatorInstance>>();
-  private queue = new SerialQueue();
+/**
+ * Content-script side of the offscreen engine. It never imports a model:
+ * requests cross chrome.runtime, the offscreen document does the work.
+ */
+export class OffscreenEngine implements EngineManager {
+  kind: EngineKind;
+  private state: DownloadedState = EMPTY_DOWNLOADED;
+  private supported: string[] = [];
+  private loading: Promise<void>;
+  private progress = new Map<number, (progress: number) => void>();
+
+  constructor(kind: EngineKind = "bergamot") {
+    this.kind = kind;
+    this.loading = this.refresh();
+    if (typeof chrome !== "undefined" && chrome.storage?.onChanged) {
+      chrome.storage.onChanged.addListener(() => {
+        void this.refresh();
+      });
+    }
+    if (typeof chrome !== "undefined" && chrome.runtime?.onMessage) {
+      chrome.runtime.onMessage.addListener((message: unknown) => {
+        const msg = message as { type?: string; id?: number; progress?: number };
+        if (msg?.type !== "ts:engine:progress" || typeof msg.id !== "number") return false;
+        const handler = this.progress.get(msg.id);
+        if (handler && typeof msg.progress === "number") handler(msg.progress);
+        return false;
+      });
+    }
+  }
+
+  setKind(kind: EngineKind) {
+    this.kind = kind;
+  }
+
+  async refresh(): Promise<void> {
+    try {
+      const stored = (await chrome.storage.local.get([
+        "tsDownloadedState",
+        "tsBergamotDirs",
+      ])) as { tsDownloadedState?: unknown; tsBergamotDirs?: unknown };
+      this.state = parseDownloadedState(stored.tsDownloadedState);
+      this.supported = Array.isArray(stored.tsBergamotDirs)
+        ? stored.tsBergamotDirs.filter((dir): dir is string => typeof dir === "string")
+        : [];
+    } catch {
+      this.state = EMPTY_DOWNLOADED;
+      this.supported = [];
+    }
+  }
 
   async detect(text: string): Promise<Detection | null> {
     const script = scriptLanguage(text);
     if (script) return script;
-    if (!ai.LanguageDetector) return null;
-
     try {
-      this.detector ??= ai.LanguageDetector.create();
-      const detector = await this.detector;
-      const top = (await detector.detect(text))[0];
-      if (!top || top.confidence < 0.35) return null;
-      return { lang: top.detectedLanguage, conf: top.confidence };
+      return await send<Detection | null>({ type: "ts:engine:detect", text });
     } catch {
-      this.detector = null;
       return null;
     }
   }
 
   async availability(pair: Pair): Promise<Availability> {
-    if (!ai.Translator) return "unavailable";
-    try {
-      return await ai.Translator.availability(chromePair(pair));
-    } catch {
+    await this.loading;
+    if (this.kind === "transformers") {
+      return this.state.transformers.downloaded ? "available" : "downloadable";
+    }
+    const dirs = bergamotDirectionsFor(pair);
+    if (dirs.length === 0) return "unavailable";
+    if (dirs.every((dir) => this.state.bergamot.dirs.includes(dir))) return "available";
+    if (this.supported.length > 0 && dirs.some((dir) => !this.supported.includes(dir))) {
       return "unavailable";
     }
+    return "downloadable";
   }
 
   async prepare(pair: Pair, onProgress?: (p: number) => void): Promise<void> {
-    await this.translator(pair, onProgress);
+    if (this.kind === "transformers") {
+      await this.downloadModel(onProgress);
+      return;
+    }
+    await this.downloadDirs(bergamotDirectionsFor(pair), onProgress);
   }
 
   async translate(pair: Pair, text: string): Promise<string> {
-    return this.queue.run(async () => (await this.translator(pair)).translate(text));
+    return send<string>({ type: "ts:engine:translate", engine: this.kind, pair, text });
   }
 
-  private translator(pair: Pair, onProgress?: (p: number) => void) {
-    const key = `${pair.from}>${pair.to}`;
-    const existing = this.translators.get(key);
-    if (existing) return existing;
+  async downloadDirs(dirs: string[], onProgress?: (p: number) => void): Promise<void> {
+    if (dirs.length === 0) return;
+    await this.runDownload(onProgress, (id) => ({
+      type: "ts:engine:download",
+      engine: "bergamot",
+      dirs,
+      id,
+    }));
+    await this.refresh();
+  }
 
-    const api = ai.Translator;
-    if (!api) return Promise.reject(new Error("Translator unavailable"));
+  async downloadModel(onProgress?: (p: number) => void): Promise<void> {
+    await this.runDownload(onProgress, (id) => ({
+      type: "ts:engine:download",
+      engine: "transformers",
+      id,
+    }));
+    await this.refresh();
+  }
 
-    const { promise: deadline, reject } = Promise.withResolvers<never>();
-    const timer = setTimeout(() => reject(new Error("Translator.create timed out")), 90_000);
+  private async runDownload(
+    onProgress: ((p: number) => void) | undefined,
+    message: (id: number) => Record<string, unknown>,
+  ): Promise<void> {
+    const id = ++downloadSerial;
+    if (onProgress) this.progress.set(id, onProgress);
+    try {
+      await send<unknown>(message(id));
+    } finally {
+      this.progress.delete(id);
+    }
+  }
 
-    const created = (async () => {
-      const apiPair = chromePair(pair);
-      // A cold pack needs availability() first; create() alone throws
-      // NotSupportedError. Verified against Chrome 151 on the live origin.
-      await api.availability(apiPair);
-      const make = () =>
-        api.create({
-          ...apiPair,
-          monitor(m) {
-            m.addEventListener("downloadprogress", (e) => onProgress?.(e.loaded));
-          },
-        });
-      try {
-        return await make();
-      } catch (error) {
-        if ((error as Error)?.name !== "NotSupportedError") throw error;
-        await api.availability(apiPair);
-        return await make();
-      }
-    })();
+  async deleteDirs(dirs: string[]): Promise<void> {
+    if (dirs.length === 0) return;
+    await send<unknown>({ type: "ts:engine:delete", engine: "bergamot", dirs });
+    await this.refresh();
+  }
 
-    const guarded = Promise.race([created, deadline])
-      .finally(() => clearTimeout(timer))
-      .catch((error) => {
-        this.translators.delete(key);
-        throw error;
-      });
+  async deleteModel(): Promise<void> {
+    await send<unknown>({ type: "ts:engine:delete", engine: "transformers" });
+    await this.refresh();
+  }
 
-    this.translators.set(key, guarded);
-    return guarded;
+  async listDirs(): Promise<string[]> {
+    try {
+      return await send<string[]>({ type: "ts:engine:registry" });
+    } catch {
+      return [];
+    }
+  }
+
+  async webgpu(): Promise<boolean> {
+    try {
+      return (await send<{ webgpu: boolean }>({ type: "ts:engine:webgpu" })).webgpu;
+    } catch {
+      return false;
+    }
+  }
+
+  async device(): Promise<"webgpu" | "wasm"> {
+    await this.loading;
+    return this.state.transformers.device ?? "wasm";
+  }
+
+  async downloaded(): Promise<DownloadedState> {
+    await this.refresh();
+    return this.state;
+  }
+
+  async unload(): Promise<void> {
+    try {
+      await send<unknown>({ type: "ts:engine:unload", keep: this.kind });
+    } catch {
+      /* the offscreen document may not exist yet */
+    }
   }
 }
 
@@ -164,17 +255,27 @@ type FakeConfig = {
   fail?: boolean;
   delayMs?: number;
   downloadable?: boolean;
+  notDownloaded?: boolean | string[];
+  engine?: EngineKind;
+  webgpu?: boolean;
 };
 
-export class FakeEngine implements Engine {
+export class FakeEngine implements EngineManager {
+  kind: EngineKind;
   private config: FakeConfig;
   private prepared = new Set<string>();
+
   constructor() {
     try {
       this.config = JSON.parse(localStorage.getItem("ts:fake") ?? "{}") as FakeConfig;
     } catch {
       this.config = {};
     }
+    this.kind = this.config.engine === "transformers" ? "transformers" : "bergamot";
+  }
+
+  setKind(kind: EngineKind) {
+    this.kind = kind;
   }
 
   async detect(text: string): Promise<Detection | null> {
@@ -186,36 +287,92 @@ export class FakeEngine implements Engine {
     return null;
   }
 
+  private dirsFor(pair: Pair): string[] {
+    return this.kind === "transformers" ? ["model"] : bergamotDirectionsFor(pair);
+  }
+
+  private missingDirs(pair: Pair): string[] {
+    const dirs = this.dirsFor(pair);
+    const notDownloaded = this.config.notDownloaded;
+    if (notDownloaded === true) return dirs.filter((dir) => !this.prepared.has(dir));
+    if (Array.isArray(notDownloaded)) {
+      return dirs.filter((dir) => notDownloaded.includes(dir) && !this.prepared.has(dir));
+    }
+    if (this.config.downloadable) return dirs.filter((dir) => !this.prepared.has(dir));
+    return [];
+  }
+
   async availability(pair: Pair): Promise<Availability> {
-    if (!this.config.downloadable) return "available";
-    return this.prepared.has(`${pair.from}>${pair.to}`) ? "available" : "downloadable";
+    return this.missingDirs(pair).length > 0 ? "downloadable" : "available";
   }
 
   async prepare(pair: Pair, onProgress?: (p: number) => void): Promise<void> {
-    if (!this.config.downloadable) return;
-    for (const step of [0.2, 0.55, 0.9, 1]) {
-      const { promise, resolve } = Promise.withResolvers<void>();
-      setTimeout(resolve, 15);
-      await promise;
-      onProgress?.(step);
-    }
-    this.prepared.add(`${pair.from}>${pair.to}`);
+    await this.downloadDirs(this.dirsFor(pair), onProgress);
   }
 
   async translate(pair: Pair, text: string): Promise<string> {
+    if (this.missingDirs(pair).length > 0) {
+      throw new PackNotDownloadedError(this.kind, this.missingDirs(pair));
+    }
     const { promise, resolve } = Promise.withResolvers<void>();
     setTimeout(resolve, this.config.delayMs ?? 5);
     await promise;
     if (this.config.fail) throw new Error("fake failure");
     return this.config.translate?.[text] ?? `[${pair.to}] ${text}`;
   }
+
+  async downloadDirs(dirs: string[], onProgress?: (p: number) => void): Promise<void> {
+    for (const step of [0.2, 0.55, 0.9, 1]) {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      setTimeout(resolve, 15);
+      await promise;
+      onProgress?.(step);
+    }
+    for (const dir of dirs) this.prepared.add(dir);
+  }
+
+  async deleteDirs(dirs: string[]): Promise<void> {
+    for (const dir of dirs) this.prepared.delete(dir);
+  }
+
+  async downloadModel(onProgress?: (p: number) => void): Promise<void> {
+    await this.downloadDirs(["model"], onProgress);
+  }
+
+  async deleteModel(): Promise<void> {
+    this.prepared.delete("model");
+  }
+
+  async listDirs(): Promise<string[]> {
+    return [];
+  }
+
+  async webgpu(): Promise<boolean> {
+    return this.config.webgpu === true;
+  }
+
+  async device(): Promise<"webgpu" | "wasm"> {
+    return this.config.webgpu ? "webgpu" : "wasm";
+  }
+
+  async downloaded(): Promise<DownloadedState> {
+    const dirs = [...this.prepared].filter((dir) => dir !== "model");
+    return {
+      bergamot: { dirs },
+      transformers: { downloaded: this.prepared.has("model"), device: this.config.webgpu ? "webgpu" : "wasm" },
+    };
+  }
+
+  async unload(): Promise<void> {}
 }
 
 /** Test mode is a page-local flag, so E2E can swap engines without touching the extension. */
-export function createEngine(): Engine {
+export function createEngine(kind: EngineKind = "bergamot"): EngineManager {
   try {
-    return localStorage.getItem("ts:fake") !== null ? new FakeEngine() : new RealEngine();
+    return localStorage.getItem("ts:fake") !== null
+      ? new FakeEngine()
+      : new OffscreenEngine(kind);
   } catch {
-    return new RealEngine();
+    return new OffscreenEngine(kind);
   }
 }

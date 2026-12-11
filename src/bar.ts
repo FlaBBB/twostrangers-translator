@@ -9,6 +9,7 @@ export type BarOptions = {
   getDefaults(): BarDefaults;
   onInsert(text: string): void;
   onVisibility?(open: boolean): void;
+  onOpenSettings?(): void;
 };
 
 const STYLE = `
@@ -100,6 +101,14 @@ textarea { margin-top: 10px; min-height: 68px; resize: vertical; }
   background: #fffaf0; color: var(--ink);
   white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px;
 }
+.warn {
+  display: flex; align-items: center; gap: 10px;
+  margin-top: 10px; padding: 9px 10px; border-radius: 9px;
+  border: 1px solid rgba(180, 35, 24, 0.35); background: #fff6f5;
+  color: var(--danger); font-size: 12.5px;
+}
+.warn[hidden] { display: none !important; }
+.warn span { flex: 1; min-width: 0; }
 .result.empty { color: var(--muted); }
 .result.error { color: var(--danger); border-color: rgba(180, 35, 24, 0.35); background: #fff6f5; }
 .result-actions { display: flex; gap: 8px; margin-top: 8px; }
@@ -176,6 +185,17 @@ export function createBar(options: BarOptions) {
   go.textContent = "Translate";
   actions.append(go);
 
+  const packWarn = document.createElement("div");
+  packWarn.className = "warn";
+  packWarn.hidden = true;
+  packWarn.setAttribute("role", "status");
+  const packText = document.createElement("span");
+  const packSettings = document.createElement("button");
+  packSettings.className = "ghost";
+  packSettings.type = "button";
+  packSettings.textContent = "Open Settings";
+  packWarn.append(packText, packSettings);
+
   const result = document.createElement("div");
   result.className = "result empty";
   result.setAttribute("aria-live", "polite");
@@ -194,7 +214,7 @@ export function createBar(options: BarOptions) {
   insert.textContent = "Insert into chat";
   resultActions.append(copy, insert);
 
-  body.append(langRow, text, actions, result, resultActions);
+  body.append(langRow, text, actions, packWarn, result, resultActions);
   panel.append(head, body);
   root.append(style, panel);
 
@@ -224,6 +244,11 @@ export function createBar(options: BarOptions) {
   let open = false;
 
   const isValid = (code: string) => TARGETS.some((entry) => entry.code === code);
+
+  function setPackWarning(message: string | null) {
+    packWarn.hidden = !message;
+    packText.textContent = message ?? "";
+  }
 
   function applyDefaults(force = false) {
     const defaults = options.getDefaults();
@@ -268,22 +293,21 @@ export function createBar(options: BarOptions) {
 
       const pair = { from: source, to: target };
       const availability = await options.engine.availability(pair);
-      if (availability === "unavailable") {
-        setResult("This pair isn't available on this browser.", "error");
+      if (availability !== "available") {
+        setResult(
+          availability === "unavailable"
+            ? "No language pack exists for this pair."
+            : "Translation is off until the pack is downloaded.",
+          "error",
+        );
+        setPackWarning(
+          availability === "unavailable"
+            ? `There is no released model for ${source} → ${target}.`
+            : `Language pack not downloaded for ${source} → ${target}. Download it in Settings first.`,
+        );
         return;
       }
-      if (availability !== "available") {
-        go.textContent = "Downloading…";
-        setResult("Downloading the language pack…", "empty");
-        await withTimeout(
-          options.engine.prepare(pair, (progress) =>
-            setResult(`Downloading the language pack… ${Math.round(progress * 100)}%`, "empty"),
-          ),
-          180_000,
-          "download",
-        );
-        go.textContent = "Translating…";
-      }
+      setPackWarning(null);
 
       const translated = await withTimeout(
         options.engine.translate(pair, value),
@@ -292,12 +316,12 @@ export function createBar(options: BarOptions) {
       );
       setResult(translated, "done");
     } catch (error) {
-      setResult(
-        String(error).includes("download")
-          ? "The language pack didn't download. Check your connection and try again."
-          : "Couldn't translate this pair. Try another language.",
-        "error",
-      );
+      if (String(error).includes("not downloaded")) {
+        setPackWarning("This language pack is not downloaded. Download it in Settings first.");
+        setResult("Translation is off until the pack is downloaded.", "error");
+      } else {
+        setResult("Couldn't translate this pair. Try another language.", "error");
+      }
     } finally {
       go.disabled = false;
       go.textContent = "Translate";
@@ -335,6 +359,7 @@ export function createBar(options: BarOptions) {
     if ((event.metaKey || event.ctrlKey) && event.key === "Enter") void run();
   });
   go.addEventListener("click", () => void run());
+  packSettings.addEventListener("click", () => options.onOpenSettings?.());
   copy.addEventListener("click", () => {
     if (lastResult) void navigator.clipboard.writeText(lastResult);
     copy.textContent = "Copied";

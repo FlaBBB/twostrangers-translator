@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Translated captions for TwoStrangers chat. On-device, no network.",
+  "description": "Local Bergamot and Transformers.js captions for TwoStrangers. Chat data stays in the browser; models download only on request.",
   "scripts": {
     "build": "bun run build.mjs",
     "test": "bun run build && bun test test/unit",
@@ -19,5 +19,10 @@
     "@types/bun": "^1.4.5",
     "@types/chrome": "^0.1.32",
     "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "4.3.2",
+    "@mkljczk/bergamot-translator": "0.4.16",
+    "eld": "2.1.1"
   }
 }

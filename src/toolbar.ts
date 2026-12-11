@@ -9,6 +9,7 @@ export type ToolbarState = {
   setup: boolean;
   barOpen: boolean;
   error?: string;
+  notice?: string;
 };
 
 export type ToolbarHandlers = {
@@ -174,7 +175,10 @@ export function createToolbar(handlers: ToolbarHandlers) {
   root.append(style, bar);
   host.append();
 
-  state.addEventListener("click", handlers.onCycle);
+  state.addEventListener("click", () => {
+    if (noticeActive) handlers.onOpenSettings();
+    else handlers.onCycle();
+  });
   openBar.addEventListener("click", handlers.onToggleBar);
   settings.addEventListener("click", handlers.onOpenSettings);
   setup.addEventListener("click", handlers.onOpenSettings);
@@ -208,20 +212,31 @@ export function createToolbar(handlers: ToolbarHandlers) {
 
   applyCollapsed();
 
+  let noticeActive = false;
+
   function update(next: ToolbarState) {
     const modeLabel = { auto: "Auto", on: "On", off: "Off" }[next.mode];
-    state.disabled = !next.ready;
-    label.textContent = next.ready ? modeLabel : "No chat";
-    target.textContent = next.ready ? next.target.toUpperCase() : "";
+    noticeActive = Boolean(next.notice);
+    if (noticeActive) {
+      state.disabled = false;
+      label.textContent = "Download packs";
+      target.textContent = "";
+      state.title = next.notice!;
+      dot.className = "dot err";
+    } else {
+      state.disabled = !next.ready;
+      label.textContent = next.ready ? modeLabel : "No chat";
+      target.textContent = next.ready ? next.target.toUpperCase() : "";
+      dot.className = `dot${next.error ? " err" : !next.ready || next.mode === "off" ? " off" : ""}`;
+      const where = next.country ? ` · ${next.country}` : "";
+      state.title = next.error
+        ? next.error
+        : next.ready
+          ? `Captions: ${modeLabel}${where}. Click to switch Auto → On → Off.`
+          : "Open a chat to turn captions on.";
+    }
     setup.hidden = !next.setup;
     openBar.setAttribute("aria-pressed", String(next.barOpen));
-    dot.className = `dot${next.error ? " err" : !next.ready || next.mode === "off" ? " off" : ""}`;
-    const where = next.country ? ` · ${next.country}` : "";
-    state.title = next.error
-      ? next.error
-      : next.ready
-        ? `Captions: ${modeLabel}${where}. Click to switch Auto → On → Off.`
-        : "Open a chat to turn captions on.";
   }
 
   return { host, update };

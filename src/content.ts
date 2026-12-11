@@ -22,6 +22,11 @@ function pairFor(lang: string, target: string): Pair | null {
 const engine = createEngine();
 let settings: Settings;
 let session: Session = createSession();
+let packsReady = false;
+
+function openSettings() {
+  chrome.runtime.sendMessage({ type: "ts:open-settings" }).catch(() => undefined);
+}
 
 const bar = createBar({
   engine,
@@ -32,6 +37,7 @@ const bar = createBar({
       session.peerLang ?? (settings?.target === "en" ? "ja" : "en"),
     ),
   }),
+  onOpenSettings: openSettings,
   onInsert(text) {
     const input = findInput();
     if (!input) return;
@@ -55,9 +61,7 @@ const toolbar = createToolbar({
     bar.toggle();
     updateToolbar();
   },
-  onOpenSettings() {
-    chrome.runtime.sendMessage({ type: "ts:open-settings" }).catch(() => undefined);
-  },
+  onOpenSettings: openSettings,
 });
 
 let chatMounted = false;
@@ -71,6 +75,7 @@ function updateToolbar(error?: string) {
     setup: !settings?.onboarded,
     barOpen: bar.isOpen(),
     error,
+    notice: packsReady ? undefined : "Download packs in Settings — translation is off",
   });
 }
 
@@ -121,6 +126,18 @@ async function translateInto(
     return;
   }
 
+  const availability = await engine.availability(pair);
+  if (availability !== "available") {
+    const unavailable = availability === "unavailable";
+    caption.setText(
+      unavailable ? "no language pack for this pair" : "language pack not downloaded",
+      "error",
+      `${pair.from} → ${pair.to}. Download it in Settings first.`,
+      { label: "Open Settings", onClick: openSettings },
+    );
+    return;
+  }
+
   const masked = mask(text);
   try {
     const raw = await withTimeout(engine.translate(pair, masked.text), 30_000);
@@ -131,13 +148,17 @@ async function translateInto(
     }
     cache.set(key, restored.text);
     if (caption.host.isConnected) caption.setText(restored.text, "done");
-  } catch {
-    if (caption.host.isConnected) {
+  } catch (error) {
+    if (!caption.host.isConnected) return;
+    if (String(error).includes("not downloaded")) {
       caption.setText(
-        "translation failed",
+        "language pack not downloaded",
         "error",
-        "Open the translator bar and press Translate once to download this pack",
+        `${pair.from} → ${pair.to}. Download it in Settings first.`,
+        { label: "Open Settings", onClick: openSettings },
       );
+    } else {
+      caption.setText("translation failed", "error", "The local engine could not translate this message");
     }
   }
 }
@@ -258,12 +279,28 @@ function syncToolbar() {
   }
 }
 
-chrome.storage.onChanged.addListener(() => {
-  void loadSettings().then((next) => {
+async function refreshReadiness() {
+  const probe: Pair = {
+    from: settings.target === "en" ? "ja" : "en",
+    to: settings.target,
+  };
+  try {
+    packsReady = (await engine.availability(probe)) === "available";
+  } catch {
+    packsReady = false;
+  }
+  updateToolbar();
+}
+
+chrome.storage.onChanged.addListener((changes) => {
+  void loadSettings().then(async (next) => {
+    const engineChanged = next.engine !== settings.engine;
     settings = next;
+    engine.setKind(settings.engine);
+    if (engineChanged || changes.tsDownloadedState) cache.clear();
     syncToolbar();
     bar.update(true);
-    updateToolbar();
+    await refreshReadiness();
   });
 });
 
@@ -285,17 +322,14 @@ async function init() {
     .set({ tsLastSeen: { host: location.host, at: Date.now() } })
     .catch(() => undefined);
 
+  engine.setKind(settings.engine);
   document.body.append(bar.host);
   syncToolbar();
   if (!mountChat()) {
     updateToolbar();
     watchForChat();
   }
-
-  const probe = await engine.availability({ from: "ja", to: settings.target });
-  if (probe === "unavailable") {
-    updateToolbar("This browser has no on-device translator. Chrome 138+ on desktop is required.");
-  }
+  await refreshReadiness();
 }
 
 void init();

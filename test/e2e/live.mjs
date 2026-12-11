@@ -12,41 +12,6 @@ const chromiumPath = `${process.env.HOME}/.cache/ms-playwright/chromium-1234/chr
 const results = [];
 const check = (name, ok, extra = "") => results.push({ name, ok: Boolean(ok), extra });
 
-async function probeApi() {
-  const dir = await mkdtemp(join(tmpdir(), "ts-live-api-"));
-  const context = await chromium.launchPersistentContext(dir, {
-    executablePath: "/usr/bin/google-chrome",
-    headless: true,
-  });
-  try {
-    const page = await context.newPage();
-    await page.goto("https://twostrangers.pages.dev/", { waitUntil: "domcontentloaded", timeout: 30000 });
-    const api = await page.evaluate(async () => {
-      const has = "Translator" in self && "LanguageDetector" in self;
-      if (!has) return { has, pairs: {} };
-      const pairs = {};
-      for (const [source, target] of [["ja", "en"], ["en", "ja"]]) {
-        try {
-          pairs[`${source}->${target}`] = await Translator.availability({
-            sourceLanguage: source,
-            targetLanguage: target,
-          });
-        } catch (error) {
-          pairs[`${source}->${target}`] = `error: ${String(error)}`;
-        }
-      }
-      return { has, pairs };
-    });
-    check("built-in AI exposed on the live origin", api.has === true, JSON.stringify(api));
-    for (const [pair, state] of Object.entries(api.pairs)) {
-      check(`${pair} is available or downloadable`, state === "available" || state === "downloadable", String(state));
-    }
-  } finally {
-    await context.close();
-    await rm(dir, { recursive: true, force: true });
-  }
-}
-
 async function probeExtension() {
   const dir = await mkdtemp(join(tmpdir(), "ts-live-ext-"));
   const context = await chromium.launchPersistentContext(dir, {
@@ -68,6 +33,8 @@ async function probeExtension() {
     check("no Cloudflare challenge", !challenged, title);
     check("chat thread found", (await page.locator("#thread").count()) === 1);
     check("extension injected the toolbar", (await page.locator(".ts-toolbar").count()) === 1);
+    await page.locator(".ts-toolbar .label", { hasText: "Download packs" }).waitFor({ timeout: 8000 });
+    check("a fresh profile offers downloads instead of translating", true);
     check("no page errors on the live site", errors.length === 0, errors.join(" | "));
   } finally {
     await context.close();
@@ -76,7 +43,6 @@ async function probeExtension() {
 }
 
 try {
-  await probeApi();
   await probeExtension();
 } catch (error) {
   check("live harness completed", false, String(error));

@@ -109,3 +109,77 @@ const labelOf = (m: { native: string; en: string }) =>
 export const TARGETS: { code: string; label: string }[] = Object.entries(LANGUAGES)
   .map(([code, m]) => ({ code, label: labelOf(m) }))
   .sort((a, b) => a.label.localeCompare(b.label));
+
+/**
+ * Mozilla Bergamot direction tags. Bergamot spells traditional Chinese
+ * "zh_hant" and pivots every non-English pair through English.
+ */
+export function bergamotTag(tag: string): string {
+  const lower = tag.toLowerCase();
+  if (lower === "zh-hant") return "zh_hant";
+  return baseLang(lower);
+}
+
+/** Turn a Bergamot tag back into one of our language tags. */
+export function bergamotLang(tag: string): string {
+  return tag === "zh_hant" ? "zh-Hant" : tag;
+}
+
+/**
+ * Packs needed for one translation. With English on either side one direction
+ * suffices; otherwise the text goes source → English → target.
+ */
+export function bergamotDirectionsFor(pair: { from: string; to: string }): string[] {
+  const from = bergamotTag(pair.from);
+  const to = bergamotTag(pair.to);
+  if (!from || !to || from === to) return [];
+  if (from === "en" || to === "en") return [`${from}-${to}`];
+  return [`${from}-en`, `en-${to}`];
+}
+
+// FLORES-200 codes for NLLB-200, one per supported tag.
+const FLORES: Record<string, string> = {
+  ar: "arb_Arab",
+  bg: "bul_Cyrl",
+  bn: "ben_Beng",
+  cs: "ces_Latn",
+  da: "dan_Latn",
+  de: "deu_Latn",
+  el: "ell_Grek",
+  en: "eng_Latn",
+  es: "spa_Latn",
+  fi: "fin_Latn",
+  fr: "fra_Latn",
+  he: "heb_Hebr",
+  hi: "hin_Deva",
+  hr: "hrv_Latn",
+  hu: "hun_Latn",
+  id: "ind_Latn",
+  it: "ita_Latn",
+  ja: "jpn_Jpan",
+  kn: "kan_Knda",
+  ko: "kor_Hang",
+  lt: "lit_Latn",
+  mr: "mar_Deva",
+  nl: "nld_Latn",
+  no: "nob_Latn",
+  pl: "pol_Latn",
+  pt: "por_Latn",
+  ro: "ron_Latn",
+  ru: "rus_Cyrl",
+  sk: "slk_Latn",
+  sl: "slv_Latn",
+  sv: "swe_Latn",
+  ta: "tam_Taml",
+  te: "tel_Telu",
+  th: "tha_Thai",
+  tr: "tur_Latn",
+  uk: "ukr_Cyrl",
+  vi: "vie_Latn",
+  zh: "zho_Hans",
+  "zh-Hant": "zho_Hant",
+};
+
+export function floresCode(tag: string): string | null {
+  return FLORES[tag] ?? FLORES[baseLang(tag)] ?? null;
+}

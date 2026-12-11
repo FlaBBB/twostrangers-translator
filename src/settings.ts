@@ -1,8 +1,11 @@
 import type { AutoConfig, AutoMode } from "./gate";
 import { LANGUAGES, SUPPORTED } from "./languages";
 
+export type EngineKind = "bergamot" | "transformers";
+
 export type Settings = {
-  version: 3;
+  version: 4;
+  engine: EngineKind;
   target: string;
   autoTranslate: AutoConfig;
   showToolbar: boolean;
@@ -16,7 +19,8 @@ export function defaultTarget(): string {
 }
 
 export const DEFAULTS: Settings = {
-  version: 3,
+  version: 4,
+  engine: "bergamot",
   target: "en",
   autoTranslate: { mode: "always", countries: [] },
   showToolbar: true,
@@ -62,7 +66,8 @@ export async function loadSettings(): Promise<Settings> {
   const stored = (await chrome.storage.sync.get(DEFAULTS)) as Stored;
   const target = stored.target && SUPPORTED.has(stored.target) ? stored.target : defaultTarget();
   return {
-    version: 3,
+    version: 4,
+    engine: stored.engine === "transformers" ? "transformers" : "bergamot",
     target,
     autoTranslate: normalizeAuto(stored.autoTranslate),
     showToolbar: stored.showToolbar !== false,
@@ -80,7 +85,8 @@ export async function saveSettings(patch: Partial<Settings>): Promise<void> {
   const next: Settings = {
     ...current,
     ...patch,
-    version: 3,
+    engine: patch.engine === "transformers" ? "transformers" : (patch.engine ?? current.engine),
+    version: 4,
     autoTranslate: patch.autoTranslate
       ? normalizeAuto(patch.autoTranslate)
       : current.autoTranslate,

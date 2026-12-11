@@ -2,12 +2,15 @@ import { createEngine } from "./engine";
 import {
   LANGUAGES,
   TARGETS,
+  baseLang,
+  bergamotDirectionsFor,
   countriesForLanguage,
   countryName,
   flagOf,
   langsForCountry,
 } from "./languages";
-import { loadSettings, writeSettings, type Settings } from "./settings";
+import { formatBytes, isEngineReadyForTarget, type DownloadedState } from "./readiness";
+import { loadSettings, writeSettings, type EngineKind, type Settings } from "./settings";
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -21,13 +24,58 @@ const tags = byId<HTMLElement>("tags");
 const tagCount = byId<HTMLElement>("tagCount");
 const clearAll = byId<HTMLButtonElement>("clearAll");
 const modeNote = byId<HTMLParagraphElement>("modeNote");
-const packFrom = byId<HTMLSelectElement>("packFrom");
-const packDownload = byId<HTMLButtonElement>("packDownload");
-const packStatus = byId<HTMLParagraphElement>("packStatus");
 const modeInputs = [...document.querySelectorAll<HTMLInputElement>("input[name=mode]")];
+const engineInputs = [...document.querySelectorAll<HTMLInputElement>("input[name=engine]")];
+
+const readiness = byId<HTMLElement>("readiness");
+const readinessTitle = byId<HTMLElement>("readinessTitle");
+const readinessText = byId<HTMLElement>("readinessText");
+const readinessMissing = byId<HTMLElement>("readinessMissing");
+const downloadMissing = byId<HTMLButtonElement>("downloadMissing");
+const testTranslation = byId<HTMLButtonElement>("testTranslation");
+const testOut = byId<HTMLElement>("testOut");
+const packRows = byId<HTMLElement>("packRows");
+const packCount = byId<HTMLElement>("packCount");
+const packAdd = byId<HTMLSelectElement>("packAdd");
+const packAddBtn = byId<HTMLButtonElement>("packAddBtn");
+const downloadAll = byId<HTMLButtonElement>("downloadAll");
+const packStatus = byId<HTMLParagraphElement>("packStatus");
+const packProgressWrap = byId<HTMLElement>("packProgressWrap");
+const packProgress = byId<HTMLElement>("packProgress");
+const bergamotPanel = byId<HTMLElement>("bergamotPanel");
+const runtimePanel = byId<HTMLElement>("runtimePanel");
+const gpuBadge = byId<HTMLElement>("gpuBadge");
+const tfDownload = byId<HTMLButtonElement>("tfDownload");
+const tfDelete = byId<HTMLButtonElement>("tfDelete");
+const tfTest = byId<HTMLButtonElement>("tfTest");
+const tfDevice = byId<HTMLElement>("tfDevice");
+const tfProgressWrap = byId<HTMLElement>("tfProgressWrap");
+const tfProgress = byId<HTMLElement>("tfProgress");
+const tfStatus = byId<HTMLParagraphElement>("tfStatus");
 
 const engine = createEngine();
 let settings: Settings;
+let downloaded: DownloadedState = {
+  bergamot: { dirs: [] },
+  transformers: { downloaded: false },
+};
+let supportedDirs: string[] = [];
+const addedLangs = new Set<string>();
+let gpu = false;
+let busy = false;
+
+const rowRefs = new Map<
+  string,
+  {
+    dirs: string[];
+    state: HTMLElement;
+    wrap: HTMLElement;
+    fill: HTMLElement;
+    download: HTMLButtonElement;
+    remove: HTMLButtonElement;
+  }
+>();
+let packBytes: Record<string, number> = {};
 
 const COUNTRIES: { code: string; name: string; search: string }[] = [
   ...new Set(Object.values(LANGUAGES).flatMap((meta) => meta.countries)),
@@ -40,41 +88,6 @@ const COUNTRIES: { code: string; name: string; search: string }[] = [
       .join(" ")}`.toLowerCase(),
   }))
   .sort((a, b) => a.name.localeCompare(b.name));
-
-type Item = { value: string; label: string; group: "Languages" | "Countries" };
-let current: Item[] = [];
-let active = -1;
-let listOpen = false;
-
-function fillPackFrom(defaultFrom: string) {
-  packFrom.innerHTML = "";
-  for (const { code, label } of TARGETS) {
-    const option = document.createElement("option");
-    option.value = code;
-    option.textContent = label;
-    option.selected = code === defaultFrom;
-    packFrom.append(option);
-  }
-}
-
-function packPair() {
-  return { from: packFrom.value, to: settings.target };
-}
-
-async function refreshPackStatus() {
-  const pair = packPair();
-  packStatus.className = "sub";
-  packStatus.textContent = "Checking…";
-  const availability = await engine.availability(pair);
-  if (packFrom.value === pair.from && settings.target === pair.to) {
-    packStatus.textContent =
-      availability === "available"
-        ? "Ready — this pair is already installed."
-        : availability === "unavailable"
-          ? "This pair isn't available on this browser."
-          : "Not downloaded yet.";
-  }
-}
 
 function fillTarget() {
   targetSelect.innerHTML = "";
@@ -91,6 +104,13 @@ function persist() {
   void writeSettings(settings);
 }
 
+/* ---------------- countries / auto rules (unchanged behaviour) ---------------- */
+
+type Item = { value: string; label: string; group: "Languages" | "Countries" };
+let current: Item[] = [];
+let active = -1;
+let listOpen = false;
+
 function languageSuffix(code: string): string {
   const names = langsForCountry(code).map((lang) => LANGUAGES[lang]?.en ?? lang);
   return names.length > 0 ? names.join(", ") : "—";
@@ -100,6 +120,7 @@ function setMode(mode: Settings["autoTranslate"]["mode"]) {
   settings = { ...settings, autoTranslate: { ...settings.autoTranslate, mode } };
   persist();
   render();
+  void renderReadiness();
 }
 
 function addLanguage(code: string) {
@@ -110,6 +131,7 @@ function addLanguage(code: string) {
   settings = { ...settings, autoTranslate: { ...settings.autoTranslate, countries: [...next] } };
   persist();
   render();
+  void renderReadiness();
 }
 
 function addCountry(code: string) {
@@ -123,6 +145,7 @@ function addCountry(code: string) {
   };
   persist();
   render();
+  void renderReadiness();
 }
 
 function removeCountry(code: string) {
@@ -135,6 +158,7 @@ function removeCountry(code: string) {
   };
   persist();
   render();
+  void renderReadiness();
 }
 
 function matches(query: string, label: string, extra = ""): boolean {
@@ -310,6 +334,349 @@ function render() {
   else if (listOpen) renderList();
   renderTags();
   renderNote();
+  for (const input of engineInputs) input.checked = input.value === settings.engine;
+  bergamotPanel.classList.toggle("hide", settings.engine !== "bergamot");
+  runtimePanel.classList.toggle("hide", settings.engine !== "transformers");
+}
+
+/* ---------------- downloads ---------------- */
+
+const probePair = () =>
+  settings.target === "en"
+    ? { from: "ja", to: "en" }
+    : { from: "en", to: settings.target };
+
+function configuredLanguages(): string[] {
+  const langs = new Set<string>();
+  for (const country of settings.autoTranslate.countries) {
+    for (const lang of langsForCountry(country)) langs.add(baseLang(lang));
+  }
+  return [...langs];
+}
+
+function requiredLanguages(): string[] {
+  const langs = new Set<string>(configuredLanguages());
+  langs.add(settings.target === "en" ? "ja" : "en");
+  langs.delete(settings.target);
+  for (const lang of addedLangs) langs.add(baseLang(lang));
+  return [...langs].filter((lang) => LANGUAGES[lang] && lang !== settings.target);
+}
+
+function dirsForLanguage(lang: string): string[] {
+  return bergamotDirectionsFor({ from: lang, to: settings.target });
+}
+
+function requiredDirs(): string[] {
+  const dirs = new Set<string>();
+  for (const lang of requiredLanguages()) for (const dir of dirsForLanguage(lang)) dirs.add(dir);
+  return [...dirs];
+}
+
+function missingDirs(): string[] {
+  return requiredDirs().filter((dir) => !downloaded.bergamot.dirs.includes(dir));
+}
+
+function installedFor(dirs: string[]): boolean {
+  return dirs.length > 0 && dirs.every((dir) => downloaded.bergamot.dirs.includes(dir));
+}
+
+function isSupported(dirs: string[]): boolean {
+  return supportedDirs.length === 0 || dirs.every((dir) => supportedDirs.includes(dir));
+}
+
+function setProgress(element: HTMLElement, value: number) {
+  element.style.width = `${Math.round(Math.min(1, Math.max(0, value)) * 100)}%`;
+}
+
+function showProgress(wrap: HTMLElement, bar: HTMLElement, value: number) {
+  wrap.classList.remove("hide");
+  setProgress(bar, value);
+}
+
+async function downloadDirs(dirs: string[]): Promise<void> {
+  if (busy || dirs.length === 0) return;
+  busy = true;
+  downloadMissing.disabled = true;
+  downloadAll.disabled = true;
+  packStatus.className = "sub";
+  packStatus.textContent = `Starting ${dirs.length} pack${dirs.length === 1 ? "" : "s"}…`;
+  showProgress(packProgressWrap, packProgress, 0);
+  try {
+    await engine.downloadDirs(dirs, (progress) => {
+      const percent = Math.round(progress * 100);
+      showProgress(packProgressWrap, packProgress, progress);
+      packStatus.textContent = `Downloading packs… ${percent}%`;
+      for (const row of rowRefs.values()) {
+        if (!row.dirs.some((dir) => dirs.includes(dir))) continue;
+        row.wrap.hidden = false;
+        setProgress(row.fill, progress);
+        row.state.textContent = `Downloading ${percent}%`;
+      }
+    });
+    packStatus.textContent = "Ready — packs installed.";
+    await refreshDownloads();
+  } catch (error) {
+    packStatus.className = "sub";
+    packStatus.textContent = error instanceof Error ? error.message : String(error);
+  } finally {
+    busy = false;
+    downloadMissing.disabled = false;
+    downloadAll.disabled = false;
+  }
+}
+
+async function downloadTfModel(): Promise<void> {
+  if (busy) return;
+  busy = true;
+  tfDownload.disabled = true;
+  tfStatus.className = "sub";
+  tfStatus.textContent = "Starting the model download…";
+  showProgress(tfProgressWrap, tfProgress, 0);
+  try {
+    await engine.downloadModel((progress) => {
+      showProgress(tfProgressWrap, tfProgress, progress);
+      tfStatus.textContent = `Downloading model… ${Math.round(progress * 100)}% (keeps running if you leave this page)`;
+    });
+    tfStatus.textContent = "Ready — the model is cached on this device.";
+    await refreshDownloads();
+  } catch (error) {
+    tfStatus.className = "sub";
+    tfStatus.textContent = error instanceof Error ? error.message : String(error);
+  } finally {
+    busy = false;
+    tfDownload.disabled = false;
+  }
+}
+
+async function downloadEverythingMissing(): Promise<void> {
+  if (settings.engine === "transformers") {
+    await downloadTfModel();
+    return;
+  }
+  const dirs = missingDirs();
+  if (dirs.length === 0) {
+    packStatus.className = "sub";
+    packStatus.textContent = "Every required pack is already installed.";
+    return;
+  }
+  await downloadDirs(dirs);
+}
+
+function renderPackRows() {
+  rowRefs.clear();
+  packRows.innerHTML = "";
+  const target = settings.target;
+  const targetName = LANGUAGES[target]?.en ?? target;
+  const langs = requiredLanguages().sort((a, b) => {
+    if (a === "en") return -1;
+    if (b === "en") return 1;
+    return (LANGUAGES[a]?.en ?? a).localeCompare(LANGUAGES[b]?.en ?? b);
+  });
+
+  for (const lang of langs) {
+    const meta = LANGUAGES[lang];
+    if (!meta) continue;
+    const dirs = dirsForLanguage(lang);
+    const ready = installedFor(dirs);
+    const supported = isSupported(dirs);
+    const pivot = dirs.length > 1;
+
+    const row = document.createElement("div");
+    row.className = "pack-row";
+    const main = document.createElement("div");
+    main.className = "pack-main";
+    const name = document.createElement("div");
+    name.className = "pack-name";
+    name.textContent = `${meta.native} · ${meta.en} → ${targetName}`;
+    const route = document.createElement("div");
+    route.className = "pack-route mono";
+    route.textContent = dirs.join("  ·  ");
+    if (pivot) {
+      const via = document.createElement("span");
+      via.className = "pill small";
+      via.textContent = "via English";
+      route.append(" ", via);
+    }
+    main.append(name, route);
+
+    const state = document.createElement("div");
+    state.className = `pack-state ${ready ? "ok" : supported ? "" : "bad"}`;
+    state.textContent = ready ? "Ready" : supported ? "Not downloaded" : "Not available";
+
+    const actions = document.createElement("div");
+    actions.className = "pack-actions";
+    const download = document.createElement("button");
+    download.className = "ghost";
+    download.type = "button";
+    download.textContent = "Download";
+    download.hidden = ready || !supported;
+    download.addEventListener("click", () => void downloadDirs(dirs));
+    const remove = document.createElement("button");
+    remove.className = "quiet";
+    remove.type = "button";
+    remove.textContent = "Delete";
+    remove.hidden = !dirs.some((dir) => downloaded.bergamot.dirs.includes(dir));
+    remove.addEventListener("click", async () => {
+      await engine.deleteDirs(dirs);
+      await refreshDownloads();
+    });
+    actions.append(download, remove);
+
+    const barWrap = document.createElement("div");
+    barWrap.className = "progress pack-progress";
+    const bar = document.createElement("div");
+    barWrap.append(bar);
+    barWrap.hidden = true;
+
+    const installedBytes = dirs.reduce((sum, dir) => sum + (packBytes[dir] ?? 0), 0);
+    if (ready && installedBytes > 0) state.textContent = `Ready · ${formatBytes(installedBytes)}`;
+
+    row.append(main, state, actions, barWrap);
+    packRows.append(row);
+    rowRefs.set(lang, { dirs, state, wrap: barWrap, fill: bar, download, remove });
+  }
+
+  const bytes = downloaded.bergamot.bytes;
+  packCount.textContent = downloaded.bergamot.dirs.length
+    ? `${downloaded.bergamot.dirs.length} pack${downloaded.bergamot.dirs.length === 1 ? "" : "s"} installed${bytes ? ` · ${formatBytes(bytes)}` : ""}`
+    : "No packs installed";
+}
+
+function renderTransformers() {
+  const tf = downloaded.transformers;
+  const device = tf.device ?? "wasm";
+  tfStatus.className = "sub";
+  tfStatus.textContent = tf.downloaded
+    ? `Ready — model cached${tf.bytes ? ` · ${formatBytes(tf.bytes)}` : ""}. Translations use ${device === "webgpu" ? "WebGPU" : "CPU (WASM)"}.`
+    : "Not downloaded yet. Translation will not work until the model is downloaded.";
+  tfDownload.hidden = tf.downloaded;
+  tfDelete.hidden = !tf.downloaded;
+  tfTest.hidden = !tf.downloaded;
+  tfDevice.textContent = `Device: ${device === "webgpu" ? "WebGPU" : "CPU (WASM)"}`;
+  gpuBadge.textContent = gpu
+    ? "WebGPU GPU detected"
+    : "No WebGPU GPU — CPU fallback only";
+  gpuBadge.className = `pill ${gpu ? "good" : "warn-pill"}`;
+}
+
+async function renderReadiness() {
+  const kind = settings.engine;
+  const target = settings.target;
+  const pair = probePair();
+  let availability: Awaited<ReturnType<typeof engine.availability>>;
+  try {
+    availability = await engine.availability(pair);
+  } catch {
+    availability = "downloadable";
+  }
+  if (kind !== settings.engine || target !== settings.target) return;
+
+  const ready =
+    isEngineReadyForTarget(kind, target, downloaded) || availability === "available";
+
+  readiness.className = `banner ${ready ? "ok" : "warn"}`;
+  testTranslation.classList.toggle("hide", !ready);
+  downloadMissing.classList.toggle("hide", ready);
+
+  if (ready) {
+    readinessTitle.textContent = "Ready — translations active locally";
+    readinessText.textContent =
+      kind === "transformers"
+        ? "The NLLB-200 model is cached. Captions and the translator bar work offline."
+        : `${downloaded.bergamot.dirs.length} Bergamot pack${downloaded.bergamot.dirs.length === 1 ? "" : "s"} installed. Captions and the translator bar work offline.`;
+    readinessMissing.textContent = "";
+    return;
+  }
+
+  readinessTitle.textContent =
+    kind === "transformers"
+      ? "Translation won't work yet — download the Transformers.js model below."
+      : "Translation won't work yet — download the language packs you need below.";
+
+  if (kind === "transformers") {
+    readinessText.textContent =
+      "The model is not cached on this device. Captions, the toolbar, and the translator bar stay off until you download it.";
+    readinessMissing.textContent = "";
+    downloadMissing.textContent = "Download model";
+    return;
+  }
+
+  const missing = missingDirs();
+  readinessText.textContent = missing.length
+    ? "Captions and the translator bar stay off until these packs are downloaded."
+    : "No pack for your language is installed yet.";
+  readinessMissing.textContent = missing.length ? `Missing: ${missing.join(", ")}` : "";
+  downloadMissing.textContent = "Download missing packs";
+}
+
+async function refreshDownloads() {
+  downloaded = await engine.downloaded();
+  const storedPacks = (await chrome.storage.local.get("tsBergamotPacks")) as {
+    tsBergamotPacks?: Record<string, { bytes?: number }>;
+  };
+  packBytes = Object.fromEntries(
+    Object.entries(storedPacks.tsBergamotPacks ?? {}).map(([dir, meta]) => [dir, meta?.bytes ?? 0]),
+  );
+  if (supportedDirs.length === 0) {
+    try {
+      supportedDirs = await engine.listDirs();
+    } catch {
+      supportedDirs = [];
+    }
+  }
+  renderPackRows();
+  renderTransformers();
+  await renderReadiness();
+}
+
+/* ---------------- engines ---------------- */
+
+async function chooseEngine(kind: EngineKind) {
+  if (settings.engine === kind) return;
+  settings = { ...settings, engine: kind };
+  persist();
+  engine.setKind(kind);
+  render();
+  await engine.unload();
+  await refreshDownloads();
+}
+
+function bindEngineInputs() {
+  for (const input of engineInputs) {
+    input.addEventListener("change", () => {
+      if (input.checked) void chooseEngine(input.value as EngineKind);
+    });
+  }
+}
+
+/* ---------------- page ---------------- */
+
+async function testCurrentPair() {
+  const pair = probePair();
+  testOut.classList.remove("hide", "error");
+  testOut.className = "output";
+  testOut.textContent = "Translating a sample…";
+  const sample =
+    pair.from === "ja" ? "こんにちは、元気ですか？" : pair.from === "zh" ? "你好" : "Hello there";
+  try {
+    const result = await engine.translate(pair, sample);
+    testOut.textContent = `${sample} → ${result}`;
+  } catch (error) {
+    testOut.className = "output error";
+    testOut.textContent =
+      error instanceof Error ? error.message : "The local engine could not translate this sample.";
+  }
+}
+
+function fillPackAdd() {
+  packAdd.innerHTML = "";
+  for (const { code, label } of TARGETS) {
+    if (code === settings.target || addedLangs.has(code)) continue;
+    const option = document.createElement("option");
+    option.value = code;
+    option.textContent = label;
+    packAdd.append(option);
+  }
 }
 
 function relative(at: number): string {
@@ -337,8 +704,10 @@ async function renderInjection() {
 
 async function init() {
   settings = await loadSettings();
+  engine.setKind(settings.engine);
   void renderInjection();
   fillTarget();
+  fillPackAdd();
 
   welcome.classList.toggle(
     "hide",
@@ -348,8 +717,10 @@ async function init() {
   targetSelect.addEventListener("change", () => {
     settings = { ...settings, target: targetSelect.value };
     persist();
-    void refreshPackStatus();
+    fillPackAdd();
+    void refreshDownloads();
   });
+
   const showToolbar = byId<HTMLInputElement>("showToolbar");
   showToolbar.checked = settings.showToolbar;
   showToolbar.addEventListener("change", () => {
@@ -403,76 +774,34 @@ async function init() {
     settings = { ...settings, autoTranslate: { ...settings.autoTranslate, countries: [] } };
     persist();
     render();
+    void renderReadiness();
   });
 
-  const stored = (await chrome.storage.local.get("tsLastPeerLang")) as { tsLastPeerLang?: string };
-  const defaultFrom =
-    stored.tsLastPeerLang && LANGUAGES[stored.tsLastPeerLang]
-      ? stored.tsLastPeerLang
-      : settings.target === "en"
-        ? "ja"
-        : "en";
-  fillPackFrom(defaultFrom);
-  packFrom.addEventListener("change", () => void refreshPackStatus());
-  void refreshPackStatus();
-
-  packDownload.addEventListener("click", async () => {
-    const pair = packPair();
-    const availability = await engine.availability(pair);
-    if (availability === "unavailable") {
-      packStatus.className = "sub";
-      packStatus.textContent = "This pair isn't available on this browser.";
-      return;
-    }
-    if (availability === "available") {
-      packStatus.className = "sub";
-      packStatus.textContent = "Already installed.";
-      return;
-    }
-
-    packDownload.disabled = true;
-    packDownload.textContent = "Downloading…";
-    packStatus.className = "sub";
-    packStatus.textContent = "Starting… Chrome fetches packs itself, so they don't appear in this page's Network panel.";
-    let settled = false;
-    const watchdog = setTimeout(() => {
-      if (!settled) {
-        packStatus.textContent =
-          "Still waiting for Chrome… the pack download runs in the browser, not in this page.";
-      }
-    }, 15_000);
-    try {
-      await engine.prepare(pair, (progress) => {
-        packStatus.textContent = `Downloading… ${Math.round(progress * 100)}%`;
-      });
-      const after = await engine.availability(pair);
-      packStatus.textContent = after === "available" ? "Ready." : "Download didn't finish. Try again.";
-    } catch {
-      packStatus.textContent = "Download failed. Check your connection and try again.";
-    } finally {
-      settled = true;
-      clearTimeout(watchdog);
-      packDownload.disabled = false;
-      packDownload.textContent = "Download pack";
-    }
+  packAddBtn.addEventListener("click", () => {
+    const lang = packAdd.value;
+    if (!lang || lang === settings.target) return;
+    addedLangs.add(baseLang(lang));
+    fillPackAdd();
+    renderPackRows();
+    void renderReadiness();
   });
 
-  byId<HTMLButtonElement>("try").addEventListener("click", async () => {
-    const output = byId<HTMLParagraphElement>("tryOut");
-    output.className = "output muted";
-    output.textContent = "Preparing the language pack…";
-    try {
-      const pair = { from: "ja", to: settings.target };
-      await engine.prepare(pair, (progress) => {
-        output.textContent = `Downloading language pack… ${Math.round(progress * 100)}%`;
-      });
-      output.className = "output";
-      output.textContent = await engine.translate(pair, "こんにちは、元気ですか？");
-    } catch {
-      output.className = "output error";
-      output.textContent =
-        "This browser can't translate on-device. Chrome 138+ on desktop is required.";
-    }
+  downloadAll.addEventListener("click", () => void downloadEverythingMissing());
+  downloadMissing.addEventListener("click", () => void downloadEverythingMissing());
+  testTranslation.addEventListener("click", () => void testCurrentPair());
+  tfDownload.addEventListener("click", () => void downloadTfModel());
+  tfDelete.addEventListener("click", async () => {
+    await engine.deleteModel();
+    await refreshDownloads();
+  });
+  tfTest.addEventListener("click", () => void testCurrentPair());
+
+  chrome.storage.onChanged.addListener(() => {
+    void refreshDownloads();
+  });
+
+  byId<HTMLButtonElement>("downloadCta").addEventListener("click", () => {
+    byId<HTMLElement>("engineBlock").scrollIntoView({ behavior: "smooth", block: "start" });
   });
 
   byId<HTMLButtonElement>("finish").addEventListener("click", async () => {
@@ -482,6 +811,11 @@ async function init() {
     window.close();
   });
 
+  bindEngineInputs();
+  gpu = await engine.webgpu();
+  render();
+  renderTransformers();
+  await refreshDownloads();
   render();
 }
 

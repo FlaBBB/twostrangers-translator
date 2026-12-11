@@ -13,7 +13,7 @@
         <span class="brand-name">Captions</span>
         <span class="brand-sub">for TwoStrangers</span>
       </div>
-      <span class="chip"><span class="dot"></span> On-device · no network</span>
+      <span class="chip"><span class="dot"></span> On-device · chat data stays local</span>
     </header>
 
     <main class="wrap">
@@ -22,13 +22,12 @@
         <p class="sub">Captions sit under each message in your language. The stranger's words are never changed.</p>
         <ol class="steps">
           <li>Pick the language you read.</li>
-          <li>Translate once so Chrome can download the pack.</li>
+          <li>Choose an engine and download its pack or model — nothing downloads during a chat.</li>
         </ol>
         <div class="row gap" style="margin-top: 14px">
-          <button id="try" class="primary" type="button">Try a translation</button>
+          <button id="downloadCta" class="primary" type="button">Set up downloads</button>
           <button id="finish" class="ghost" type="button">Open a chat</button>
         </div>
-        <p id="tryOut" class="output muted" aria-live="polite">こんにちは、元気ですか？</p>
       </section>
 
       <section class="block">
@@ -44,21 +43,86 @@
         </label>
       </section>
 
-      <section class="block">
+      <section class="block" id="engineBlock">
         <div class="block-head">
           <div>
-            <h2>Language pack</h2>
-            <p class="sub">Translation runs on-device. Each pair downloads once; this fetches it before a chat.</p>
+            <h2>Translation engine</h2>
+            <p class="sub">Both engines run entirely on this device. Nothing is sent anywhere.</p>
           </div>
         </div>
-        <div class="row gap end">
-          <label class="field" style="min-width: 220px">
-            <span class="field-label">Translate from</span>
-            <select id="packFrom"></select>
-          </label>
-          <button id="packDownload" class="ghost" type="button">Download pack</button>
+
+        <div id="readiness" class="banner warn" role="status">
+          <div class="banner-copy">
+            <strong id="readinessTitle">Checking downloads…</strong>
+            <p id="readinessText" class="sub"></p>
+            <p id="readinessMissing" class="sub mono"></p>
+          </div>
+          <div class="banner-actions">
+            <button id="downloadMissing" class="primary" type="button">Download missing packs</button>
+            <button id="testTranslation" class="ghost hide" type="button">Test translation</button>
+          </div>
         </div>
-        <p id="packStatus" class="sub" style="margin-top: 10px" aria-live="polite"></p>
+        <p id="testOut" class="output muted hide" aria-live="polite"></p>
+
+        <div class="engines" role="radiogroup" aria-label="Translation engine">
+          <label class="engine-card">
+            <input type="radio" name="engine" value="bergamot" />
+            <div class="engine-body">
+              <div class="engine-title">
+                <strong>Bergamot</strong>
+                <span class="pill good">Recommended · Lightweight CPU</span>
+              </div>
+              <p class="sub">Fast on any desktop browser. Download only the small language packs (~15–40 MB per direction) you need.</p>
+            </div>
+          </label>
+          <label class="engine-card">
+            <input type="radio" name="engine" value="transformers" />
+            <div class="engine-body">
+              <div class="engine-title">
+                <strong>Transformers.js</strong>
+                <span class="pill">Local AI · Higher quality</span>
+              </div>
+              <p class="sub">One universal NLLB-200 model covers all 39 languages offline.</p>
+              <p class="warn-copy">Needs a GPU (WebGPU) for fast real-time captions. Without WebGPU it falls back to CPU and is much slower.</p>
+              <p class="sub small">One-time ~350–600 MB download.</p>
+              <span id="gpuBadge" class="pill mono">Checking WebGPU…</span>
+            </div>
+          </label>
+        </div>
+
+        <div id="bergamotPanel" class="engine-panel">
+          <div class="row between panel-head">
+            <h3>Language packs</h3>
+            <span id="packCount" class="sub"></span>
+          </div>
+          <p class="sub">Each direction downloads once and then works offline. Pairs without English download two packs and pivot through English.</p>
+          <div id="packRows" class="pack-list"></div>
+          <div class="row gap end panel-add">
+            <label class="field" style="min-width: 230px">
+              <span class="field-label">Add a language pack</span>
+              <select id="packAdd"></select>
+            </label>
+            <button id="packAddBtn" class="ghost" type="button">Add pack</button>
+            <button id="downloadAll" class="primary" type="button">Download required packs</button>
+          </div>
+          <div id="packProgressWrap" class="progress hide"><div id="packProgress"></div></div>
+          <p id="packStatus" class="sub" aria-live="polite"></p>
+        </div>
+
+        <div id="runtimePanel" class="engine-panel hide">
+          <div class="row between panel-head">
+            <h3>Model</h3>
+            <span id="tfDevice" class="pill mono">Device: checking…</span>
+          </div>
+          <p class="sub">Xenova/nllb-200-distilled-600M · quantized ONNX weights, cached by the browser.</p>
+          <div class="row gap" style="margin-top: 12px">
+            <button id="tfDownload" class="primary" type="button">Download model</button>
+            <button id="tfDelete" class="ghost hide" type="button">Delete model</button>
+            <button id="tfTest" class="ghost hide" type="button">Test translation</button>
+          </div>
+          <div id="tfProgressWrap" class="progress hide"><div id="tfProgress"></div></div>
+          <p id="tfStatus" class="sub" aria-live="polite"></p>
+        </div>
       </section>
 
       <section class="block">
@@ -118,8 +182,8 @@
 
       <footer class="block">
         <p class="sub">
-          Translation runs in Chrome's on-device model. No account, no server, no message leaves this browser.
-          Country and language names come from your browser's own locale data.
+          Bergamot and Transformers.js run on this device. Models download only when you press a download button, and
+          chat messages never leave the browser. Country and language names come from your browser's own locale data.
         </p>
         <p class="sub small" id="injection" style="margin-top: 8px">Checking the page script…</p>
         <p class="sub small" style="margin-top: 8px">Not affiliated with TwoStrangers · v0.1.0</p>

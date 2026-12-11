@@ -64,7 +64,10 @@ await options.locator(".combo-opt", { hasText: "English" }).first().click();
 await options.locator("#ruleInput").fill("Brazil");
 await options.locator(".combo-opt", { hasText: "Brazil" }).first().click();
 await options.keyboard.press("Escape");
-await options.evaluate(() => { if (document.activeElement) document.activeElement.blur(); });
+await options.evaluate(() => {
+  if (document.activeElement) document.activeElement.blur();
+  window.scrollTo(0, 0);
+});
 await options.waitForTimeout(300);
 await options.screenshot({ path: "docs/options.png" });
 

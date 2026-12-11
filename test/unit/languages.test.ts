@@ -3,8 +3,11 @@ import {
   LANGUAGES,
   SUPPORTED,
   baseLang,
+  bergamotDirectionsFor,
+  bergamotTag,
   countryName,
   flagOf,
+  floresCode,
   isSupported,
   langsForCountry,
   replyTargetFor,
@@ -60,5 +63,53 @@ describe("matching helpers", () => {
     expect(langsForCountry("JP")).toEqual(["ja"]);
     expect(replyTargetFor("JP", "en")).toBe("ja");
     expect(replyTargetFor(null, "en")).toBe("en");
+  });
+});
+
+
+describe("FLORES-200 mapping", () => {
+  test("every supported language has a code", () => {
+    for (const tag of Object.keys(LANGUAGES)) {
+      expect(floresCode(tag), tag).toMatch(/^[a-z]{3}_[A-Z][a-z]{3}$/);
+    }
+  });
+
+  test("known codes are exact", () => {
+    expect(floresCode("en")).toBe("eng_Latn");
+    expect(floresCode("ja")).toBe("jpn_Jpan");
+    expect(floresCode("id")).toBe("ind_Latn");
+    expect(floresCode("zh")).toBe("zho_Hans");
+    expect(floresCode("zh-Hant")).toBe("zho_Hant");
+    expect(floresCode("no")).toBe("nob_Latn");
+    expect(floresCode("he")).toBe("heb_Hebr");
+  });
+
+  test("codes are unique", () => {
+    const codes = Object.keys(LANGUAGES).map((tag) => floresCode(tag));
+    expect(new Set(codes).size).toBe(codes.length);
+  });
+
+  test("unsupported tags return null", () => {
+    expect(floresCode("ne")).toBeNull();
+  });
+});
+
+describe("Bergamot directions", () => {
+  test("English on either side needs one pack", () => {
+    expect(bergamotDirectionsFor({ from: "ja", to: "en" })).toEqual(["ja-en"]);
+    expect(bergamotDirectionsFor({ from: "en", to: "ja" })).toEqual(["en-ja"]);
+  });
+
+  test("other pairs pivot through English", () => {
+    expect(bergamotDirectionsFor({ from: "ja", to: "id" })).toEqual(["ja-en", "en-id"]);
+  });
+
+  test("traditional Chinese uses Bergamot's tag", () => {
+    expect(bergamotTag("zh-Hant")).toBe("zh_hant");
+    expect(bergamotDirectionsFor({ from: "zh-Hant", to: "ja" })).toEqual(["zh_hant-en", "en-ja"]);
+  });
+
+  test("identical languages need nothing", () => {
+    expect(bergamotDirectionsFor({ from: "en", to: "en" })).toEqual([]);
   });
 });

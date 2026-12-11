@@ -111,6 +111,33 @@ try {
   );
   await settingsPage.close();
 
+  // 2b. Mandatory pre-download gate on the chat page.
+  console.error("gate: open page");
+  const gateChat = await context.newPage();
+  await gateChat.goto(`${ORIGIN}/chat?gated=1`, { waitUntil: "domcontentloaded" });
+  await gateChat.locator(".ts-toolbar").waitFor();
+  console.error("gate: toolbar");
+  await gateChat.locator(".ts-toolbar .label", { hasText: "Download packs" }).waitFor();
+  console.error("gate: label ok");
+  check("toolbar warns when packs are missing", true);
+  await gateChat.evaluate(() => ts.connect("JP", "Japan"));
+  await gateChat.evaluate(() => ts.them("こんにちは"));
+  await gateChat
+    .locator(".msg.them .ts-caption-host .text", { hasText: /not downloaded/i })
+    .waitFor();
+  console.error("gate: caption ok");
+  check("caption explains the missing pack", true);
+  console.error("gate: clicking action");
+  const [gateSettings] = await Promise.all([
+    context.waitForEvent("page"),
+    gateChat.locator(".ts-caption-host .action").click(),
+  ]);
+  await gateSettings.waitForLoadState("domcontentloaded");
+  check("caption opens settings", gateSettings.url().includes("options.html"), gateSettings.url());
+  await gateSettings.close();
+  console.error("gate: done");
+  await gateChat.close();
+
   // 3. A Japanese message gets a translated caption and a country badge.
   await page.evaluate(() => ts.connect("JP", "Japan"));
   await page.evaluate(() => ts.them("こんにちは"));
@@ -257,9 +284,78 @@ try {
   await options.goto(`chrome-extension://${extensionId}/options.html?welcome=1`);
   await options.evaluate(() => localStorage.setItem("ts:fake", JSON.stringify({ downloadable: true })));
   await options.reload();
+  await options.waitForFunction(
+    () => document.querySelector("#readinessTitle")?.textContent !== "Checking downloads…",
+  );
+
+  check("options offers both engines", (await options.locator('input[name=engine]').count()) === 2);
+  check(
+    "warning before any download",
+    /won't work yet/i.test((await options.locator("#readinessTitle").textContent()) ?? ""),
+  );
+  check(
+    "GPU requirement explained",
+    /WebGPU/.test((await options.locator(".engine-card", { hasText: "Transformers.js" }).textContent()) ?? ""),
+  );
+  check(
+    "WebGPU badge reports the truth",
+    /No WebGPU|WebGPU GPU detected/.test((await options.locator("#gpuBadge").textContent()) ?? ""),
+  );
+  check(
+    "packs are not downloaded yet",
+    /not downloaded/i.test((await options.locator("#packRows").textContent()) ?? ""),
+  );
+
+  await options
+    .locator("#packRows .pack-row")
+    .first()
+    .getByRole("button", { name: "Download" })
+    .click();
+  await options.waitForFunction(() =>
+    /^Ready/.test(document.querySelector("#readinessTitle")?.textContent ?? ""),
+  );
+  check(
+    "downloading a pack turns the banner green",
+    /^Ready/.test((await options.locator("#readinessTitle").textContent()) ?? ""),
+  );
+
+  await options.locator("#testTranslation").click();
+  await options.waitForFunction(() =>
+    document.querySelector("#testOut")?.textContent?.includes("[en]"),
+  );
+  check(
+    "test translation runs locally",
+    ((await options.locator("#testOut").textContent()) ?? "").includes("[en]"),
+  );
+
+  await options.locator('input[name=engine][value="transformers"]').check();
+  await options.waitForFunction(
+    () => !document.querySelector("#runtimePanel")?.classList.contains("hide"),
+  );
+  check(
+    "Transformers shows a model warning",
+    /won't work yet/i.test((await options.locator("#readinessTitle").textContent()) ?? ""),
+  );
+  await options.locator("#tfDownload").click();
+  await options.waitForFunction(() =>
+    /^Ready/.test(document.querySelector("#readinessTitle")?.textContent ?? ""),
+  );
+  check(
+    "model download makes Transformers ready",
+    /^Ready/.test((await options.locator("#readinessTitle").textContent()) ?? ""),
+  );
+  check(
+    "active device is reported",
+    /CPU|WebGPU/.test((await options.locator("#tfDevice").textContent()) ?? ""),
+  );
+  await options.locator('input[name=engine][value="bergamot"]').check();
+  await options.waitForFunction(
+    () => !document.querySelector("#bergamotPanel")?.classList.contains("hide"),
+  );
+
   await options.locator('input[name=mode][value="only"]').check();
   await options.locator("#ruleInput").waitFor();
-  check("options has no Add button", (await options.getByRole("button", { name: "Add" }).count()) === 0);
+  check("options has no legacy Add button", (await options.getByRole("button", { name: /^Add$/ }).count()) === 0);
   check("options has no manual translator", (await options.locator("#manualText").count()) === 0);
   await options.locator("#ruleInput").click();
   check("the field opens the list", await options.locator("#ruleList").isVisible());
@@ -291,15 +387,6 @@ try {
   await options.locator("#ruleInput").fill("Japan");
   const japanRows = await options.locator(".combo-opt", { hasText: "Japan" }).count();
   check("typing filters the list", japanRows >= 1, `${japanRows} rows`);
-
-  await options.locator("#packFrom").selectOption("ja");
-  await options.waitForFunction(() => /not downloaded/i.test(document.querySelector("#packStatus")?.textContent ?? ""));
-  await options.locator("#packDownload").click();
-  await options.waitForFunction(() => /^Ready/.test(document.querySelector("#packStatus")?.textContent ?? ""));
-  check(
-    "settings downloads a language pack",
-    /^Ready/.test((await options.locator("#packStatus").textContent()) ?? ""),
-  );
 
   await options.locator("#showToolbar").uncheck();
   await page.locator(".ts-toolbar").waitFor({ state: "detached", timeout: 4000 });

@@ -6,7 +6,16 @@
 <title>Chat — TwoStrangers</title>
 <script>
   // Fake engine for deterministic extension tests; without it the real one runs.
-  localStorage.setItem("ts:fake", JSON.stringify({
+  const params = new URLSearchParams(location.search);
+  const realEngine = params.has("real");
+  if (realEngine) localStorage.removeItem("ts:fake");
+  const gated = params.has("gated");
+  if (!realEngine) localStorage.setItem("ts:fake", JSON.stringify(gated ? {
+    translate: { "こんにちは": "Hello there", "元気ですか？": "How are you?" },
+    detect: { "नमस्ते": "ne" },
+    delayMs: 5,
+    downloadable: true
+  } : {
     translate: { "こんにちは": "Hello there", "元気ですか？": "How are you?" },
     detect: { "नमस्ते": "ne" },
     delayMs: 5

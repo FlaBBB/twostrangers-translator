@@ -2,13 +2,17 @@
   "manifest_version": 3,
   "name": "Caption Translator for TwoStrangers",
   "version": "0.1.0",
-  "description": "Adds a translated caption under each incoming TwoStrangers message. Runs on-device: no accounts, no network, no logs.",
-  "minimum_chrome_version": "138",
+  "description": "Adds a translated caption under each incoming TwoStrangers message. Bergamot or Transformers.js run locally: no accounts, no chat data leaves the browser.",
+  "minimum_chrome_version": "109",
   "permissions": [
-    "storage"
+    "storage",
+    "offscreen"
   ],
   "host_permissions": [
-    "https://twostrangers.pages.dev/*"
+    "https://twostrangers.pages.dev/*",
+    "https://storage.googleapis.com/*",
+    "https://huggingface.co/*",
+    "https://*.hf.co/*"
   ],
   "background": {
     "service_worker": "background.js"
@@ -52,5 +56,8 @@
         "https://twostrangers.pages.dev/*"
       ]
     }
-  ]
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  }
 }

@@ -1,0 +1,677 @@
+import { pipeline, env } from "@huggingface/transformers";
+import { detectLocally } from "./detector";
+import { PackNotDownloadedError, type Pair } from "./engine";
+import { bergamotDirectionsFor, floresCode } from "./languages";
+import { SerialQueue } from "./queue";
+import { parseDownloadedState, type DownloadedState } from "./readiness";
+import type { EngineKind } from "./settings";
+
+const REGISTRY_URL =
+  "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/db/models.json";
+const BERGAMOT_CACHE = "ts-bergamot-v1";
+const TF_CACHE = "transformers-cache";
+const TF_MODEL = "Xenova/nllb-200-distilled-600M";
+const PACKS_KEY = "tsBergamotPacks";
+const DIRS_KEY = "tsBergamotDirs";
+const STATE_KEY = "tsDownloadedState";
+
+type RegFile = {
+  path: string;
+  uncompressedSize?: number;
+  uncompressedHash?: string;
+};
+type RegEntry = {
+  architecture?: string;
+  releaseStatus?: string;
+  sourceLanguage?: string;
+  targetLanguage?: string;
+  files: Record<string, RegFile | undefined>;
+};
+type Registry = { baseUrl: string; models: Record<string, RegEntry[]> };
+
+type PackMeta = {
+  bytes: number;
+  parts: string[];
+  modelPath: string;
+  at: number;
+};
+
+type Progress = (value: number, stage?: string) => void;
+
+/* ---------- ORT / Transformers.js setup ---------- */
+
+env.allowLocalModels = false;
+env.allowRemoteModels = false;
+env.useBrowserCache = true;
+const ort = env.backends.onnx as unknown as {
+  wasm: { wasmPaths: string; numThreads: number };
+};
+ort.wasm.wasmPaths = chrome.runtime.getURL("ort/");
+// Offscreen documents are not crossOriginIsolated, so threaded WASM would only
+// fall back with warnings. One thread is predictable everywhere.
+ort.wasm.numThreads = 1;
+
+/* ---------- storage (proxied through the service worker) ---------- */
+
+type StoreReply = { ok?: boolean; value?: Record<string, unknown>; error?: { message?: string } };
+
+async function storeGet(keys: string[]): Promise<Record<string, unknown>> {
+  const reply = (await chrome.runtime.sendMessage({ type: "ts:store:get", keys })) as
+    | StoreReply
+    | undefined;
+  if (!reply?.ok) throw new Error(reply?.error?.message ?? "Extension storage is unavailable.");
+  return reply.value ?? {};
+}
+
+async function storeSet(values: Record<string, unknown>): Promise<void> {
+  const reply = (await chrome.runtime.sendMessage({ type: "ts:store:set", values })) as
+    | StoreReply
+    | undefined;
+  if (!reply?.ok) throw new Error(reply?.error?.message ?? "Extension storage is unavailable.");
+}
+
+async function getPacks(): Promise<Record<string, PackMeta>> {
+  const stored = await storeGet([PACKS_KEY]);
+  const raw = stored.tsBergamotPacks;
+  if (!raw || typeof raw !== "object") return {};
+  const packs: Record<string, PackMeta> = {};
+  for (const [dir, value] of Object.entries(raw as Record<string, unknown>)) {
+    const meta = value as Partial<PackMeta>;
+    if (
+      typeof meta?.bytes === "number" &&
+      typeof meta.modelPath === "string" &&
+      Array.isArray(meta.parts) &&
+      meta.parts.every((part) => typeof part === "string")
+    ) {
+      packs[dir] = {
+        bytes: meta.bytes,
+        parts: meta.parts as string[],
+        modelPath: meta.modelPath,
+        at: typeof meta.at === "number" ? meta.at : Date.now(),
+      };
+    }
+  }
+  return packs;
+}
+
+async function setPacks(packs: Record<string, PackMeta>): Promise<void> {
+  await storeSet({ tsBergamotPacks: packs });
+  await syncState();
+}
+
+async function readState(): Promise<DownloadedState> {
+  const stored = await storeGet([STATE_KEY]);
+  return parseDownloadedState(stored.tsDownloadedState);
+}
+
+async function writeState(state: DownloadedState): Promise<void> {
+  await storeSet({ [STATE_KEY]: state });
+}
+
+async function syncState(tf?: Partial<DownloadedState["transformers"]>): Promise<DownloadedState> {
+  const [packs, previous] = await Promise.all([getPacks(), readState()]);
+  const dirs = Object.keys(packs).sort();
+  const next: DownloadedState = {
+    bergamot: {
+      dirs,
+      bytes: Object.values(packs).reduce((sum, pack) => sum + pack.bytes, 0),
+    },
+    transformers: { ...previous.transformers, ...tf },
+  };
+  await writeState(next);
+  return next;
+}
+
+/* ---------- Bergamot registry ---------- */
+
+let registryPromise: Promise<Registry> | null = null;
+
+async function loadRegistry(): Promise<Registry> {
+  registryPromise ??= (async () => {
+    const response = await fetch(REGISTRY_URL, { cache: "no-store" });
+    if (!response.ok) throw new Error(`Model registry HTTP ${response.status}`);
+    const data = (await response.json()) as Registry;
+    if (!data?.models || !data.baseUrl) throw new Error("Model registry is malformed.");
+    const dirs = Object.entries(data.models)
+      .filter(([, entries]) =>
+        entries.some(
+          (entry) =>
+            typeof entry.releaseStatus === "string" && entry.releaseStatus.startsWith("Release"),
+        ),
+      )
+      .map(([dir]) => dir)
+      .sort();
+    await storeSet({ [DIRS_KEY]: dirs });
+    return data;
+  })().catch((error) => {
+    registryPromise = null;
+    throw error;
+  });
+  return registryPromise;
+}
+
+function pickEntry(registry: Registry, dir: string): RegEntry | null {
+  const rank = (entry: RegEntry) =>
+    entry.architecture === "base-memory" ? 0 : entry.architecture === "base" ? 1 : entry.architecture === "tiny" ? 2 : 3;
+  const released = (registry.models[dir] ?? [])
+    .filter(
+      (entry) =>
+        typeof entry.releaseStatus === "string" && entry.releaseStatus.startsWith("Release"),
+    )
+    .sort((a, b) => rank(a) - rank(b));
+  return released[0] ?? null;
+}
+
+function partsFor(entry: RegEntry): { part: string; file: RegFile }[] {
+  const files = entry.files;
+  const parts: { part: string; file: RegFile }[] = [];
+  if (files.model?.path) parts.push({ part: "model", file: files.model });
+  if (files.lexicalShortlist?.path) {
+    parts.push({ part: "shortlist", file: files.lexicalShortlist });
+  }
+  if (files.vocab?.path) {
+    parts.push({ part: "vocab", file: files.vocab });
+  } else {
+    if (files.srcVocab?.path) parts.push({ part: "srcVocab", file: files.srcVocab });
+    if (files.trgVocab?.path) parts.push({ part: "trgVocab", file: files.trgVocab });
+  }
+  return parts;
+}
+
+/* ---------- cache helpers ---------- */
+
+const partUrl = (dir: string, part: string) =>
+  `https://ts-cache.local/bergamot/${encodeURIComponent(dir)}/${encodeURIComponent(part)}`;
+
+async function partExists(cache: Cache, dir: string, part: string): Promise<boolean> {
+  return (await cache.match(new Request(partUrl(dir, part)))) !== undefined;
+}
+
+async function verifyPack(cache: Cache, dir: string, meta: PackMeta): Promise<boolean> {
+  for (const part of meta.parts) {
+    if (!(await partExists(cache, dir, part))) return false;
+  }
+  return true;
+}
+
+async function readPart(cache: Cache, dir: string, part: string): Promise<ArrayBuffer> {
+  const response = await cache.match(new Request(partUrl(dir, part)));
+  if (!response) throw new PackNotDownloadedError("bergamot", [dir]);
+  return response.arrayBuffer();
+}
+
+/* ---------- download plumbing ---------- */
+
+async function readWithProgress(
+  response: Response,
+  onFraction: (fraction: number) => void,
+): Promise<Uint8Array> {
+  const length = Number(response.headers.get("content-length") ?? 0);
+  if (!response.body) {
+    const buffer = new Uint8Array(await response.arrayBuffer());
+    onFraction(1);
+    return buffer;
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let loaded = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value) {
+      chunks.push(value);
+      loaded += value.length;
+      onFraction(length > 0 ? Math.min(0.99, loaded / length) : 0.5);
+    }
+  }
+  const bytes = new Uint8Array(loaded);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return bytes;
+}
+
+async function gunzip(bytes: Uint8Array, compressed: boolean): Promise<ArrayBuffer> {
+  if (!compressed) {
+    return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+  }
+  const slice = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+  const stream = new Blob([slice]).stream().pipeThrough(new DecompressionStream("gzip"));
+  return new Response(stream).arrayBuffer();
+}
+
+function hex(buffer: ArrayBuffer): string {
+  return [...new Uint8Array(buffer)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function downloadBergamot(dirs: string[], report: Progress): Promise<void> {
+  const registry = await loadRegistry();
+  const cache = await caches.open(BERGAMOT_CACHE);
+  const packs = await getPacks();
+
+  // Anything the metadata claims must still be in Cache Storage.
+  for (const dir of Object.keys(packs)) {
+    if (!(await verifyPack(cache, dir, packs[dir]!))) {
+      delete packs[dir];
+      for (const part of ["model", "shortlist", "vocab", "srcVocab", "trgVocab"]) {
+        await cache.delete(new Request(partUrl(dir, part)));
+      }
+    }
+  }
+
+  const plans = dirs.map((dir) => {
+    const entry = pickEntry(registry, dir);
+    if (!entry) throw new Error(`Bergamot has no released model for ${dir}.`);
+    const parts = partsFor(entry);
+    if (!parts.some((part) => part.part === "model") || !parts.some((part) => part.part === "shortlist")) {
+      throw new Error(`The Bergamot model for ${dir} is incomplete.`);
+    }
+    return { dir, entry, parts };
+  });
+
+  const weightOf = (part: { part: string; file: RegFile }) =>
+    part.part === "model" && part.file.uncompressedSize
+      ? part.file.uncompressedSize
+      : 1_500_000;
+  const total = plans.reduce(
+    (sum, plan) => sum + plan.parts.reduce((inner, part) => inner + weightOf(part), 0),
+    0,
+  );
+  let done = 0;
+
+  for (const plan of plans) {
+    let bytes = 0;
+    for (const { part, file } of plan.parts) {
+      const url = `${registry.baseUrl.replace(/\/$/, "")}/${file.path}`;
+      const response = await fetch(url, { credentials: "omit" });
+      if (!response.ok) throw new Error(`Download failed: ${part} (HTTP ${response.status}).`);
+      const weight = weightOf({ part, file });
+      const compressed = await readWithProgress(response, (fraction) => {
+        report(Math.min(0.99, (done + weight * fraction) / total), `Downloading ${plan.dir}`);
+      });
+      const raw = await gunzip(compressed, file.path.endsWith(".gz"));
+      if (file.uncompressedHash) {
+        const actual = hex(await crypto.subtle.digest("SHA-256", raw));
+        if (actual !== file.uncompressedHash.toLowerCase()) {
+          throw new Error(`Checksum mismatch for ${plan.dir}/${part}.`);
+        }
+      }
+      bytes += raw.byteLength;
+      await cache.put(new Request(partUrl(plan.dir, part)), new Response(raw));
+      done += weight;
+      report(Math.min(0.99, done / total), `Downloading ${plan.dir}`);
+    }
+    packs[plan.dir] = {
+      bytes,
+      parts: plan.parts.map((part) => part.part),
+      modelPath: plans.find((entry) => entry.dir === plan.dir)?.entry.files.model?.path ?? "",
+      at: Date.now(),
+    };
+    await storeSet({ [PACKS_KEY]: packs });
+    await syncState();
+  }
+
+  report(1, "Ready");
+}
+
+async function deleteBergamot(dirs: string[]): Promise<void> {
+  const cache = await caches.open(BERGAMOT_CACHE);
+  const packs = await getPacks();
+  const keys = await cache.keys();
+  for (const dir of dirs) {
+    for (const key of keys) {
+      if (key.url.includes(`/bergamot/${encodeURIComponent(dir)}/`)) await cache.delete(key);
+    }
+    delete packs[dir];
+  }
+  await setPacks(packs);
+  bergamot.terminate();
+}
+
+/* ---------- Bergamot worker ---------- */
+
+type WorkerReply = { id: number; result?: unknown; error?: { message?: string } };
+
+class Bergamot {
+  private worker: Worker | null = null;
+  private sequence = 0;
+  private pending = new Map<
+    number,
+    { resolve: (value: unknown) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }
+  >();
+  private loaded = new Set<string>();
+  private queue = new SerialQueue();
+
+  private call<T>(name: string, ...args: unknown[]): Promise<T> {
+    const worker = this.worker;
+    if (!worker) return Promise.reject(new Error("The Bergamot worker is not running."));
+    const id = ++this.sequence;
+    return new Promise<T>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        reject(new Error(`Bergamot ${name} timed out.`));
+      }, 180_000);
+      this.pending.set(id, { resolve: resolve as (value: unknown) => void, reject, timer });
+      worker.postMessage({ id, name, args });
+    });
+  }
+
+  private onMessage(reply: WorkerReply) {
+    const pending = this.pending.get(reply.id);
+    if (!pending) return;
+    this.pending.delete(reply.id);
+    clearTimeout(pending.timer);
+    if (reply.error) pending.reject(new Error(reply.error.message ?? "Bergamot worker error."));
+    else pending.resolve(reply.result);
+  }
+
+  private failAll(error: Error) {
+    for (const [id, pending] of this.pending) {
+      clearTimeout(pending.timer);
+      pending.reject(error);
+      this.pending.delete(id);
+    }
+  }
+
+  async ensure(): Promise<void> {
+    if (this.worker) return;
+    const worker = new Worker(chrome.runtime.getURL("bergamot/translator-worker.js"));
+    this.worker = worker;
+    worker.addEventListener("message", (event) => this.onMessage(event.data as WorkerReply));
+    worker.addEventListener("error", (event) => {
+      this.failAll(new Error(event.message || "The Bergamot worker crashed."));
+      this.terminate();
+    });
+    await this.call("initialize", {});
+  }
+
+  private async buffers(dir: string, meta: PackMeta) {
+    const cache = await caches.open(BERGAMOT_CACHE);
+    const read = (part: string) => readPart(cache, dir, part);
+    const model = await read("model");
+    const shortlist = await read("shortlist");
+    const vocabs = meta.parts.includes("vocab")
+      ? [await read("vocab")]
+      : [await read("srcVocab"), await read("trgVocab")];
+    const config: Record<string, string> = {};
+    if (meta.modelPath.endsWith("intgemm8.bin")) config["gemm-precision"] = "int8shiftAll";
+    return { model, shortlist, vocabs, config };
+  }
+
+  async translate(pair: Pair, text: string): Promise<string> {
+    return this.queue.run(async () => {
+      const dirs = bergamotDirectionsFor(pair);
+      if (dirs.length === 0) throw new Error("Choose two different languages.");
+      const packs = await getPacks();
+      const missing = dirs.filter((dir) => !packs[dir]);
+      if (missing.length > 0) throw new PackNotDownloadedError("bergamot", missing);
+
+      await this.ensure();
+      let current = text;
+      for (const dir of dirs) {
+        if (!this.loaded.has(dir)) {
+          const meta = packs[dir]!;
+          const buffers = await this.buffers(dir, meta);
+          const [from, to] = dir.split("-") as [string, string];
+          await this.call("loadTranslationModel", { from, to }, buffers);
+          this.loaded.add(dir);
+        }
+        const [from, to] = dir.split("-") as [string, string];
+        const output = await this.call<{ target: { text: string } }[]>("translate", {
+          models: [{ from, to }],
+          // The worker destructures each entry, so strings are not accepted.
+          texts: [{ text: current }],
+        });
+        current = output[0]?.target?.text ?? current;
+      }
+      return current;
+    });
+  }
+
+  terminate() {
+    this.failAll(new Error("The Bergamot worker was unloaded."));
+    this.worker?.terminate();
+    this.worker = null;
+    this.loaded.clear();
+  }
+}
+
+const bergamot = new Bergamot();
+
+/* ---------- Transformers.js ---------- */
+
+let tfPipeline: { dispose?: () => void } | null = null;
+let tfPipelineDevice: "webgpu" | "wasm" | null = null;
+let webgpuProbe: Promise<boolean> | null = null;
+
+function hasWebgpu(): Promise<boolean> {
+  webgpuProbe ??= (async () => {
+    try {
+      const gpu = (navigator as unknown as { gpu?: { requestAdapter(): Promise<unknown> } }).gpu;
+      if (!gpu) return false;
+      return (await gpu.requestAdapter()) !== null;
+    } catch {
+      return false;
+    }
+  })();
+  return webgpuProbe;
+}
+
+async function tfCacheUrls(): Promise<string[]> {
+  const cache = await caches.open(TF_CACHE);
+  return (await cache.keys()).map((request) => request.url);
+}
+
+async function tfModelCached(): Promise<boolean> {
+  const urls = await tfCacheUrls();
+  const mine = urls.filter((url) => url.includes(TF_MODEL));
+  return mine.some((url) => url.endsWith(".onnx")) && mine.some((url) => url.endsWith("config.json"));
+}
+
+function disposeTransformers() {
+  tfPipeline?.dispose?.();
+  tfPipeline = null;
+  tfPipelineDevice = null;
+}
+
+async function ensurePipeline(): Promise<{
+  run(text: string, options: Record<string, unknown>): Promise<{ translation_text?: string }[]>;
+}> {
+  if (tfPipeline) return tfPipeline as never;
+  const device = (await hasWebgpu()) ? "webgpu" : "wasm";
+  const attempt = (kind: "webgpu" | "wasm") =>
+    pipeline("translation", TF_MODEL, {
+      device: kind,
+      dtype: kind === "webgpu" ? "q4f16" : "q8",
+    }) as unknown as Promise<{ dispose?: () => void }>;
+  try {
+    tfPipeline = await attempt(device);
+    tfPipelineDevice = device;
+  } catch (error) {
+    if (device === "webgpu") {
+      tfPipeline = await attempt("wasm");
+      tfPipelineDevice = "wasm";
+    } else {
+      throw error;
+    }
+  }
+  return tfPipeline as never;
+}
+
+async function downloadModel(report: Progress): Promise<void> {
+  if (await tfModelCached()) {
+    await syncState({ downloaded: true, device: (await hasWebgpu()) ? "webgpu" : "wasm" });
+    report(1, "Ready");
+    return;
+  }
+  bergamot.terminate();
+  env.allowRemoteModels = true;
+  const files = new Map<string, { loaded: number; total: number }>();
+  let device: "webgpu" | "wasm" = (await hasWebgpu()) ? "webgpu" : "wasm";
+  const progress_callback = (event: {
+    status?: string;
+    file?: string;
+    loaded?: number;
+    total?: number;
+  }) => {
+    if (!event.file || !event.total) return;
+    files.set(event.file, { loaded: Number(event.loaded) || 0, total: event.total });
+    let loaded = 0;
+    let total = 0;
+    for (const entry of files.values()) {
+      loaded += entry.loaded;
+      total += entry.total;
+    }
+    if (total > 0) report(Math.min(0.99, loaded / total), `Downloading ${event.file}`);
+  };
+
+  const run = (kind: "webgpu" | "wasm") =>
+    pipeline("translation", TF_MODEL, {
+      device: kind,
+      dtype: kind === "webgpu" ? "q4f16" : "q8",
+      progress_callback,
+    }) as unknown as Promise<{ dispose?: () => void }>;
+
+  try {
+    let instance: { dispose?: () => void };
+    try {
+      instance = await run(device);
+    } catch (error) {
+      if (device !== "webgpu") throw error;
+      device = "wasm";
+      instance = await run("wasm");
+    }
+    instance.dispose?.();
+  } finally {
+    env.allowRemoteModels = false;
+  }
+
+  if (!(await tfModelCached())) throw new Error("The model download did not finish.");
+  const bytes = [...files.values()].reduce((sum, entry) => sum + entry.total, 0);
+  await syncState({ downloaded: true, device, bytes: bytes || undefined });
+  report(1, "Ready");
+}
+
+async function translateTransformers(pair: Pair, text: string): Promise<string> {
+  if (!(await tfModelCached())) throw new PackNotDownloadedError("transformers");
+  const from = floresCode(pair.from);
+  const to = floresCode(pair.to);
+  if (!from || !to) throw new Error(`NLLB has no code for ${pair.from} → ${pair.to}.`);
+  env.allowRemoteModels = false;
+  bergamot.terminate();
+  try {
+    const instance = await ensurePipeline();
+    const output = await instance.run(text, { src_lang: from, tgt_lang: to, max_new_tokens: 512 });
+    return output[0]?.translation_text ?? "";
+  } catch (error) {
+    if (!(await tfModelCached())) throw new PackNotDownloadedError("transformers");
+    throw error;
+  }
+}
+
+async function deleteModel(): Promise<void> {
+  disposeTransformers();
+  await caches.delete(TF_CACHE);
+  await syncState({ downloaded: false, device: undefined, bytes: undefined });
+}
+
+/* ---------- verification and status ---------- */
+
+async function verifyAll(): Promise<void> {
+  const packs = await getPacks();
+  const cache = await caches.open(BERGAMOT_CACHE);
+  let changed = false;
+  for (const [dir, meta] of Object.entries(packs)) {
+    if (!(await verifyPack(cache, dir, meta))) {
+      delete packs[dir];
+      changed = true;
+    }
+  }
+  if (changed) await storeSet({ [PACKS_KEY]: packs });
+  const tfDownloaded = await tfModelCached();
+  await syncState({ downloaded: tfDownloaded });
+}
+
+/* ---------- message router ---------- */
+
+function serialize(error: unknown) {
+  if (error instanceof PackNotDownloadedError) {
+    return { code: "pack-not-downloaded", message: error.message, dirs: error.dirs };
+  }
+  return { message: error instanceof Error ? error.message : String(error) };
+}
+
+async function handle(message: Record<string, unknown>): Promise<unknown> {
+  const engine = message.engine as EngineKind | undefined;
+  const id = typeof message.id === "number" ? message.id : 0;
+  const report: Progress = (progress, stage) => {
+    void chrome.runtime
+      .sendMessage({ type: "ts:engine:progress", id, engine, progress, stage })
+      .catch(() => undefined);
+  };
+
+  switch (message.type) {
+    case "ts:engine:ping":
+      return { ok: true };
+    case "ts:engine:detect":
+      return detectLocally(String(message.text ?? ""));
+    case "ts:engine:translate": {
+      const pair = message.pair as Pair;
+      const text = String(message.text ?? "");
+      if (engine === "transformers") return translateTransformers(pair, text);
+      return bergamot.translate(pair, text);
+    }
+    case "ts:engine:download": {
+      const engineKind = engine === "transformers" ? "transformers" : "bergamot";
+      if (engineKind === "transformers") {
+        await downloadModel(report);
+        return { downloaded: true };
+      }
+      const dirs = Array.isArray(message.dirs) ? (message.dirs as string[]) : [];
+      await downloadBergamot(dirs, report);
+      return { dirs: Object.keys(await getPacks()) };
+    }
+    case "ts:engine:delete": {
+      if (engine === "transformers") {
+        await deleteModel();
+        return { ok: true };
+      }
+      await deleteBergamot(Array.isArray(message.dirs) ? (message.dirs as string[]) : []);
+      return { ok: true };
+    }
+    case "ts:engine:registry":
+      await loadRegistry();
+      return (await storeGet([DIRS_KEY]))[DIRS_KEY] ?? [];
+    case "ts:engine:status":
+      await verifyAll();
+      return {
+        downloaded: await readState(),
+        webgpu: await hasWebgpu(),
+        device: tfPipelineDevice ?? ((await hasWebgpu()) ? "webgpu" : "wasm"),
+      };
+    case "ts:engine:webgpu":
+      return { webgpu: await hasWebgpu() };
+    case "ts:engine:unload": {
+      const keep = message.keep as EngineKind | undefined;
+      if (keep !== "bergamot") bergamot.terminate();
+      if (keep !== "transformers") disposeTransformers();
+      return { ok: true };
+    }
+    default:
+      throw new Error(`Unknown engine request: ${String(message.type)}`);
+  }
+}
+
+chrome.runtime.onMessage.addListener((message: unknown, _sender, reply) => {
+  const msg = message as Record<string, unknown>;
+  if (!msg || msg.target !== "ts-offscreen") return false;
+  void handle(msg).then(
+    (value) => reply({ ok: true, value }),
+    (error) => reply({ ok: false, error: serialize(error) }),
+  );
+  return true;
+});
+
+void verifyAll().catch(() => undefined);
