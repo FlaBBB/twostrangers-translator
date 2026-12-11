@@ -45,7 +45,7 @@ Translation happens locally in your browser. You do not create an account, and y
 - **On-device translation** using either NLLB-200 or Bergamot.
 - **Country-aware start rules** — captions can start On everywhere, only in selected countries, or everywhere except selected countries.
 - **A draggable toolbar** with an On/Off switch, manual translator, and settings.
-- **Manual translation bar** — choose both languages, translate, copy, or insert the result into the chat box.
+- **Manual translation bar** — set both languages, press Enter to translate, then copy or insert the result into the chat box.
 - **One-message translation** with `+` when a message was skipped.
 - **39 supported languages and writing variants**, including languages written in non-Latin scripts.
 - **Interface in 8 languages** — English, Indonesian, Spanish, Brazilian Portuguese, Japanese, Korean, Simplified Chinese, and Arabic (RTL). Automatic follows your browser, and you can override it in settings.
@@ -187,10 +187,13 @@ Captions appear underneath incoming messages. If a message is skipped because of
 Open the translation bar to:
 
 - choose your language and the stranger's language;
-- translate text manually;
-- swap the two languages;
-- copy the translated text;
-- insert it into the chat composer.
+- swap them with **Swap**;
+- type a message and press Enter (Shift+Enter adds a new line);
+- copy the translation, or press **Insert** to put it in the chat box.
+
+<p align="center">
+  <img src="docs/translator.png" alt="Manual translator with from and to language selectors, a Swap button, a message box, an Enter shortcut hint, a Translate button, and an empty translation result" width="348" />
+</p>
 
 The target language follows the stranger's country or detected language when the bar opens. You can change it manually.
 

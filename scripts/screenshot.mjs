@@ -52,8 +52,13 @@ await page.evaluate(() => {
   ts.me("Hi! Nice to meet you.");
   ts.them("元気ですか？");
 });
-await page.waitForTimeout(600);
-await page.screenshot({ path: "docs/chat.png" });
+ await page.waitForTimeout(600);
+ await page.screenshot({ path: "docs/chat.png" });
+ await page.locator('[aria-label="Open translation bar"]').click();
+  await page.locator(".ts-bar .panel.open").waitFor();
+  await page.locator(".ts-bar textarea").blur();
+  await page.waitForTimeout(250);
+  await page.locator(".ts-bar").screenshot({ path: "docs/translator.png" });
 
  const extensionId = new URL(sw.url()).host;
  const options = await context.newPage();
@@ -97,4 +102,4 @@ await page.screenshot({ path: "docs/chat.png" });
 
  await context.close();
  await rm(dir, { recursive: true, force: true });
- console.log("wrote docs/chat.png, docs/onboarding.png, docs/options.png");
+ console.log("wrote docs/chat.png, docs/translator.png, docs/onboarding.png, docs/options.png");
