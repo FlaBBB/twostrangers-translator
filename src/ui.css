@@ -107,7 +107,7 @@ label.field > span, .field-label {
   text-transform: uppercase; margin-bottom: 5px;
 }
 
-select, input[type="search"], textarea {
+select, input[type="search"], input[type="text"], textarea {
   width: 100%; min-height: 38px;
   font: inherit; color: var(--ink);
   background: var(--surface);
@@ -116,8 +116,8 @@ select, input[type="search"], textarea {
   padding: 8px 10px;
   transition: border-color 140ms var(--ease), box-shadow 140ms var(--ease);
 }
-select:hover, input[type="search"]:hover, textarea:hover { border-color: var(--muted); }
-select:focus-visible, input[type="search"]:focus-visible, textarea:focus-visible {
+select:hover, input[type="search"]:hover, input[type="text"]:hover, textarea:hover { border-color: var(--muted); }
+select:focus-visible, input[type="search"]:focus-visible, input[type="text"]:focus-visible, textarea:focus-visible {
   outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-wash);
 }
 textarea { resize: vertical; min-height: 84px; }
@@ -158,14 +158,21 @@ button.quiet:hover { color: var(--ink); background: var(--surface-2); }
 
 .divider { height: 1px; background: var(--line); margin: 16px 0; }
 
-/* rule picker */
-.picker {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
-  gap: 8px;
-  margin-top: 12px;
+/* rule combobox */
+.combo { position: relative; margin-top: 12px; }
+.combo-list {
+  position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 10;
+  max-height: 300px; overflow-y: auto;
+  background: var(--surface); border: 1px solid var(--line-strong);
+  border-radius: var(--radius); box-shadow: var(--shadow); padding: 4px;
 }
-.picker select { min-width: 0; }
+.combo-group {
+  padding: 8px 10px 4px;
+  color: var(--muted); font-size: 10px; letter-spacing: 0.07em; text-transform: uppercase;
+}
+.combo-opt { padding: 7px 10px; border-radius: 7px; font-size: 13px; cursor: pointer; }
+.combo-opt:hover, .combo-opt[aria-selected="true"] { background: var(--accent-wash); }
+.combo-empty { padding: 12px 10px; color: var(--muted); font-size: 12.5px; }
 .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 .tag {
   display: inline-flex; align-items: center; gap: 6px;

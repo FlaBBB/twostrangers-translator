@@ -19,7 +19,7 @@ Chrome 151 stable ignores `--load-extension`, so extension-loading tests use Pla
 | Suite | Command | Result |
 |---|---|---|
 | Unit | `bun run test` | **48 passed** |
-| Browser E2E | `bun run test:e2e` | **44 passed** |
+| Browser E2E | `bun run test:e2e` | **46 passed** |
 | Live smoke | `bun run test:live` | **7 passed** |
 
 ### Unit coverage
@@ -47,7 +47,7 @@ Chrome 151 stable ignores `--load-extension`, so extension-loading tests use Pla
 11. The toolbar drags and remembers its position (`ts:toolbar.pos`).
 11b. The toolbar collapses to a launcher, stays collapsed after a reload, and expands again.
 11c. The settings switch hides the toolbar live and restores it.
-12. Options: no Add button, no manual translator; a language adds its countries as tags; a tag removes with `×`; a single country can be added; 39 languages in the picker.
+12. Options: no Add button, no manual translator; the field opens a list, typing filters it, a language adds its countries as tags, a tag removes with `×`, a single country can be added.
 13. No console errors across the run.
 
 ### Live coverage
@@ -81,6 +81,8 @@ Chrome 151 stable ignores `--load-extension`, so extension-loading tests use Pla
 | Overlapping tools | The open bar sat above the toolbar and swallowed its clicks | Toolbar z-index above the bar; the closed bar is `display:none` |
 | Invisible launcher | The collapse rule hid every `.icon`, including the collapse button itself | Exclude `.collapse` from the hide rule |
 | Redundant popup | The action popup duplicated the toolbar and added a click | Removed the popup; the icon opens settings |
+| Two-step add | Search field plus select plus Add button | One combobox: click opens the list, typing filters, selection adds immediately |
+| Unstyled field | The combobox rendered at browser default width and border | Text inputs joined the shared control styles |
 
 ## Not verified
 

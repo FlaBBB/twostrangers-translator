@@ -77,9 +77,20 @@
             <p class="sub">Pick a language to add every country where it is main, or add a single country.</p>
           </div>
         </div>
-        <div class="picker" id="rulePicker">
-          <input id="ruleSearch" type="search" placeholder="Search language or country" aria-label="Search languages and countries" />
-          <select id="rulePick" aria-label="Add a language or country"></select>
+        <div class="combo" id="rulePicker">
+          <input
+            id="ruleInput"
+            type="text"
+            role="combobox"
+            aria-expanded="false"
+            aria-controls="ruleList"
+            aria-autocomplete="list"
+            aria-label="Add a language or country"
+            placeholder="Add a language or country"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <div id="ruleList" class="combo-list" role="listbox" aria-label="Languages and countries" hidden></div>
         </div>
         <div id="tags" class="tags" aria-live="polite"></div>
         <div class="row between tags-foot">

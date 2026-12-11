@@ -52,14 +52,19 @@ await page.screenshot({ path: "docs/chat.png" });
 
 const extensionId = new URL(sw.url()).host;
 const options = await context.newPage();
-await options.setViewportSize({ width: 820, height: 1000 });
-await options.goto(`chrome-extension://${extensionId}/options.html?welcome=1`);
+await options.setViewportSize({ width: 900, height: 1500 });
+await options.goto(`chrome-extension://${extensionId}/options.html`);
 await options.locator('input[name=mode][value="only"]').check();
-await options.locator("#rulePick").waitFor();
-await options.locator("#rulePick").selectOption("lang:en");
-await options.locator("#rulePick").selectOption("country:BR");
+await options.locator("#ruleInput").waitFor();
+await options.locator("#ruleInput").click();
+await options.locator("#ruleInput").fill("English");
+await options.locator(".combo-opt", { hasText: "English" }).first().click();
+await options.locator("#ruleInput").fill("Brazil");
+await options.locator(".combo-opt", { hasText: "Brazil" }).first().click();
+await options.keyboard.press("Escape");
+await options.evaluate(() => { if (document.activeElement) document.activeElement.blur(); });
 await options.waitForTimeout(300);
-await options.screenshot({ path: "docs/options.png", fullPage: true });
+await options.screenshot({ path: "docs/options.png" });
 
 await context.close();
 await rm(dir, { recursive: true, force: true });

@@ -13,8 +13,8 @@ const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) 
 
 const welcome = byId<HTMLElement>("welcome");
 const targetSelect = byId<HTMLSelectElement>("target");
-const ruleSearch = byId<HTMLInputElement>("ruleSearch");
-const rulePick = byId<HTMLSelectElement>("rulePick");
+const ruleInput = byId<HTMLInputElement>("ruleInput");
+const ruleList = byId<HTMLElement>("ruleList");
 const rulePicker = byId<HTMLElement>("rulePicker");
 const ruleHead = byId<HTMLElement>("ruleHead");
 const tags = byId<HTMLElement>("tags");
@@ -33,21 +33,15 @@ const COUNTRIES: { code: string; name: string; search: string }[] = [
     code,
     name: countryName(code),
     search: `${countryName(code)} ${langsForCountry(code)
-      .map((lang) => LANGUAGES[lang]?.native ?? "")
+      .map((lang) => LANGUAGES[lang]?.en ?? "")
       .join(" ")}`.toLowerCase(),
   }))
   .sort((a, b) => a.name.localeCompare(b.name));
 
-const PLACEHOLDER = "Choose a language or country…";
-
-function languagesOfCountry(code: string): string[] {
-  return langsForCountry(code).map((lang) => LANGUAGES[lang]?.en ?? lang);
-}
-
-function languageSuffix(code: string): string {
-  const names = languagesOfCountry(code);
-  return names.length > 0 ? names.join(", ") : "—";
-}
+type Item = { value: string; label: string; group: "Languages" | "Countries" };
+let current: Item[] = [];
+let active = -1;
+let listOpen = false;
 
 function fillTarget() {
   targetSelect.innerHTML = "";
@@ -64,6 +58,11 @@ function persist() {
   void writeSettings(settings);
 }
 
+function languageSuffix(code: string): string {
+  const names = langsForCountry(code).map((lang) => LANGUAGES[lang]?.en ?? lang);
+  return names.length > 0 ? names.join(", ") : "—";
+}
+
 function setMode(mode: Settings["autoTranslate"]["mode"]) {
   settings = { ...settings, autoTranslate: { ...settings.autoTranslate, mode } };
   persist();
@@ -75,10 +74,7 @@ function addLanguage(code: string) {
   if (add.length === 0) return;
   const next = new Set(settings.autoTranslate.countries);
   for (const country of add) next.add(country);
-  settings = {
-    ...settings,
-    autoTranslate: { ...settings.autoTranslate, countries: [...next] },
-  };
+  settings = { ...settings, autoTranslate: { ...settings.autoTranslate, countries: [...next] } };
   persist();
   render();
 }
@@ -108,52 +104,112 @@ function removeCountry(code: string) {
   render();
 }
 
-function buildPicker() {
-  const query = ruleSearch.value.trim().toLowerCase();
+function matches(query: string, label: string, extra = ""): boolean {
+  if (!query) return true;
+  return label.toLowerCase().includes(query) || extra.includes(query);
+}
+
+function buildItems(): Item[] {
+  const query = ruleInput.value.trim().toLowerCase();
   const chosen = new Set(settings.autoTranslate.countries);
-  rulePick.innerHTML = "";
+  const items: Item[] = [];
 
-  const placeholder = document.createElement("option");
-  placeholder.value = "";
-  placeholder.textContent = PLACEHOLDER;
-  rulePick.append(placeholder);
-
-  const languageGroup = document.createElement("optgroup");
-  languageGroup.label = "Languages";
-  for (const { code } of TARGETS) {
-    const meta = LANGUAGES[code]!;
+  for (const { code, label } of TARGETS) {
+    const meta = LANGUAGES[code];
+    if (!meta) continue;
     const remaining = meta.countries.filter((country) => !chosen.has(country));
     if (remaining.length === 0) continue;
-    if (
-      query &&
-      !meta.native.toLowerCase().includes(query) &&
-      !meta.en.toLowerCase().includes(query) &&
-      !remaining.some((country) => countryName(country).toLowerCase().includes(query))
-    ) {
-      continue;
-    }
-    const option = document.createElement("option");
-    option.value = `lang:${code}`;
-    option.textContent = `${meta.native} · ${meta.en} — ${remaining.length} ${remaining.length === 1 ? "country" : "countries"}`;
-    languageGroup.append(option);
+    const optionLabel = `${label} — ${remaining.length} ${remaining.length === 1 ? "country" : "countries"}`;
+    const countryNames = remaining.map((country) => countryName(country)).join(" ");
+    if (!matches(query, optionLabel, countryNames.toLowerCase())) continue;
+    items.push({ value: `lang:${code}`, label: optionLabel, group: "Languages" });
   }
-  if (languageGroup.childElementCount > 0) rulePick.append(languageGroup);
 
-  const countryGroup = document.createElement("optgroup");
-  countryGroup.label = "Countries";
   for (const country of COUNTRIES) {
     if (chosen.has(country.code)) continue;
-    if (query && !country.search.includes(query) && !country.code.toLowerCase().includes(query)) {
-      continue;
-    }
-    const option = document.createElement("option");
-    option.value = `country:${country.code}`;
-    option.textContent = `${flagOf(country.code)} ${country.name} — ${languageSuffix(country.code)}`;
-    countryGroup.append(option);
+    const optionLabel = `${flagOf(country.code)} ${country.name} — ${languageSuffix(country.code)}`;
+    if (!matches(query, optionLabel, country.search)) continue;
+    items.push({ value: `country:${country.code}`, label: optionLabel, group: "Countries" });
   }
-  if (countryGroup.childElementCount > 0) rulePick.append(countryGroup);
 
-  rulePick.disabled = rulePick.options.length <= 1;
+  return items;
+}
+
+function setActive(index: number) {
+  active = index;
+  const options = [...ruleList.querySelectorAll<HTMLElement>(".combo-opt")];
+  for (const [i, option] of options.entries()) {
+    option.setAttribute("aria-selected", String(i === active));
+  }
+  const currentOption = options[active];
+  if (currentOption) {
+    ruleInput.setAttribute("aria-activedescendant", currentOption.id);
+    currentOption.scrollIntoView({ block: "nearest" });
+  } else {
+    ruleInput.removeAttribute("aria-activedescendant");
+  }
+}
+
+function renderList() {
+  current = buildItems();
+  active = current.length > 0 ? 0 : -1;
+  ruleList.innerHTML = "";
+
+  if (current.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "combo-empty";
+    empty.textContent = ruleInput.value.trim()
+      ? `Nothing matches “${ruleInput.value.trim()}”.`
+      : "Everything is already added.";
+    ruleList.append(empty);
+    ruleInput.removeAttribute("aria-activedescendant");
+    return;
+  }
+
+  let group = "";
+  for (const [index, item] of current.entries()) {
+    if (item.group !== group) {
+      group = item.group;
+      const header = document.createElement("div");
+      header.className = "combo-group";
+      header.textContent = group;
+      ruleList.append(header);
+    }
+    const option = document.createElement("div");
+    option.className = "combo-opt";
+    option.id = `rule-opt-${index}`;
+    option.setAttribute("role", "option");
+    option.setAttribute("aria-selected", String(index === active));
+    option.textContent = item.label;
+    option.addEventListener("pointerdown", (event) => {
+      event.preventDefault();
+      choose(item);
+    });
+    ruleList.append(option);
+  }
+  setActive(active);
+}
+
+function openList() {
+  listOpen = true;
+  ruleList.hidden = false;
+  ruleInput.setAttribute("aria-expanded", "true");
+  renderList();
+}
+
+function closeList() {
+  listOpen = false;
+  ruleList.hidden = true;
+  ruleInput.setAttribute("aria-expanded", "false");
+  ruleInput.removeAttribute("aria-activedescendant");
+}
+
+function choose(item: Item) {
+  if (item.value.startsWith("lang:")) addLanguage(item.value.slice(5));
+  else if (item.value.startsWith("country:")) addCountry(item.value.slice(8));
+  ruleInput.value = "";
+  closeList();
+  ruleInput.focus();
 }
 
 function renderTags() {
@@ -170,13 +226,12 @@ function renderTags() {
     const language = document.createElement("span");
     language.className = "tag-lang";
     language.textContent = languageSuffix(code);
-    tag.append(name, language);
     const remove = document.createElement("button");
     remove.type = "button";
     remove.textContent = "×";
     remove.setAttribute("aria-label", `Remove ${countryName(code)}`);
     remove.addEventListener("click", () => removeCountry(code));
-    tag.append(remove);
+    tag.append(name, language, remove);
     tags.append(tag);
   }
   tagCount.textContent =
@@ -212,10 +267,9 @@ function render() {
   rulePicker.classList.toggle("hide", !limited);
   tags.classList.toggle("hide", !limited);
   document.querySelector(".tags-foot")?.classList.toggle("hide", !limited);
-  if (limited) {
-    buildPicker();
-    renderTags();
-  }
+  if (!limited) closeList();
+  else if (listOpen) renderList();
+  renderTags();
   renderNote();
 }
 
@@ -244,13 +298,43 @@ async function init() {
       if (input.checked) setMode(input.value as Settings["autoTranslate"]["mode"]);
     });
   }
-  ruleSearch.addEventListener("input", buildPicker);
-  rulePick.addEventListener("change", () => {
-    const value = rulePick.value;
-    rulePick.value = "";
-    if (value.startsWith("lang:")) addLanguage(value.slice(5));
-    else if (value.startsWith("country:")) addCountry(value.slice(8));
+
+  ruleInput.addEventListener("focus", () => {
+    if (settings.autoTranslate.mode !== "always") openList();
   });
+  ruleInput.addEventListener("click", () => {
+    if (settings.autoTranslate.mode !== "always") openList();
+  });
+  ruleInput.addEventListener("input", () => {
+    if (!listOpen) openList();
+    else renderList();
+  });
+  ruleInput.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      closeList();
+      return;
+    }
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (!listOpen) openList();
+      const delta = event.key === "ArrowDown" ? 1 : -1;
+      const next = Math.min(Math.max(active + delta, 0), current.length - 1);
+      setActive(next);
+      return;
+    }
+    if (event.key === "Enter") {
+      event.preventDefault();
+      const item = current[active];
+      if (item) choose(item);
+      return;
+    }
+    if (event.key === "Tab") closeList();
+  });
+  document.addEventListener("pointerdown", (event) => {
+    if (!listOpen) return;
+    if (!rulePicker.contains(event.target as Node)) closeList();
+  });
+
   clearAll.addEventListener("click", () => {
     settings = { ...settings, autoTranslate: { ...settings.autoTranslate, countries: [] } };
     persist();

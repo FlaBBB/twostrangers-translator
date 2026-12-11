@@ -227,20 +227,27 @@ try {
   options.on("pageerror", (error) => uiErrors.push(`options: ${error}`));
   await options.goto(`chrome-extension://${extensionId}/options.html?welcome=1`);
   await options.locator('input[name=mode][value="only"]').check();
-  await options.locator("#rulePick").waitFor();
+  await options.locator("#ruleInput").waitFor();
   check("options has no Add button", (await options.getByRole("button", { name: "Add" }).count()) === 0);
   check("options has no manual translator", (await options.locator("#manualText").count()) === 0);
-  await options.locator("#rulePick").selectOption("lang:en");
+  await options.locator("#ruleInput").click();
+  check("the field opens the list", await options.locator("#ruleList").isVisible());
+  await options.locator("#ruleInput").fill("English");
+  await options.locator('.combo-opt', { hasText: "English" }).first().click();
   const afterLanguage = await options.locator(".tag").count();
   check("a language adds its countries as tags", afterLanguage > 5, `${afterLanguage} tags`);
   const firstTag = options.locator(".tag").first();
   await firstTag.locator("button").click();
   check("a tag removes with ×", (await options.locator(".tag").count()) === afterLanguage - 1);
-  await options.locator("#rulePick").selectOption("country:BR");
+  await options.locator("#ruleInput").fill("Brazil");
+  await options.locator('.combo-opt', { hasText: "Brazil" }).first().click();
   check(
     "a single country can be added",
     (await options.locator(".tag", { hasText: "Brazil" }).count()) === 1,
   );
+  await options.locator("#ruleInput").fill("Japan");
+  const japanRows = await options.locator(".combo-opt", { hasText: "Japan" }).count();
+  check("typing filters the list", japanRows >= 1, `${japanRows} rows`);
 
   await options.locator("#showToolbar").uncheck();
   await page.locator(".ts-toolbar").waitFor({ state: "detached", timeout: 4000 });
