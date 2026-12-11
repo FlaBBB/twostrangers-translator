@@ -514,8 +514,6 @@ const bergamot = new Bergamot();
 
 /* ---------- Transformers.js ---------- */
 
-let tfPipeline: { dispose?: () => void } | null = null;
-let tfPipelineDevice: "webgpu" | "wasm" | null = null;
 let webgpuProbe: Promise<boolean> | null = null;
 let webgpuDisabled = false;
 
@@ -540,8 +538,6 @@ function hasWebgpu(): Promise<boolean> {
       if (!gpu) return false;
       const adapter = await gpu.requestAdapter();
       if (!adapter) return false;
-      // An adapter object is not enough: ORT needs a device, and on some
-      // machines adapter creation succeeds while device creation fails.
       if (typeof adapter.requestDevice === "function") {
         const device = await adapter.requestDevice().catch(() => null);
         if (!device) return false;
@@ -560,7 +556,6 @@ function hasWebgpu(): Promise<boolean> {
 }
 
 // ORT can reject an adapter internally even when the awaited call is caught.
-// Never surface that as an extension error; fall back to WASM instead.
 window.addEventListener("unhandledrejection", (event) => {
   const message = String(
     (event.reason as { message?: string } | undefined)?.message ?? event.reason ?? "",
@@ -582,39 +577,83 @@ async function tfModelCached(): Promise<boolean> {
   return mine.some((url) => url.endsWith(".onnx")) && mine.some((url) => url.endsWith("config.json"));
 }
 
-function disposeTransformers() {
-  tfPipeline?.dispose?.();
-  tfPipeline = null;
-  tfPipelineDevice = null;
-}
-
 type TranslateFn = (
   text: string,
   options: Record<string, unknown>,
 ) => Promise<{ translation_text?: string }[]>;
+type Pipeline = TranslateFn & { dispose?: () => void };
 
-async function ensurePipeline(): Promise<TranslateFn> {
-  if (tfPipeline) return tfPipeline as never;
-  const device = (await hasWebgpu()) ? "webgpu" : "wasm";
-  const attempt = (kind: "webgpu" | "wasm") =>
-    pipeline("translation", TF_MODEL, {
-      device: kind,
-      dtype: kind === "webgpu" ? "q4f16" : "q8",
-    }) as unknown as Promise<{ dispose?: () => void }>;
-  try {
-    tfPipeline = await attempt(device);
-    tfPipelineDevice = device;
-  } catch (error) {
-    if (device === "webgpu") {
-      disableWebgpu();
-      tfPipeline = await attempt("wasm");
-      tfPipelineDevice = "wasm";
-      void syncState({ downloaded: true, device: "wasm" });
-    } else {
-      throw error;
-    }
+let tfPipeline: Pipeline | null = null;
+let tfPipelinePromise: Promise<Pipeline> | null = null;
+let tfPipelineDevice: "webgpu" | "wasm" | null = null;
+let tfWarmed = false;
+let tfWarmPromise: Promise<void> | null = null;
+
+function disposeTransformers() {
+  tfPipeline?.dispose?.();
+  tfPipeline = null;
+  tfPipelinePromise = null;
+  tfPipelineDevice = null;
+  tfWarmed = false;
+  tfWarmPromise = null;
+}
+
+async function ensurePipeline(): Promise<Pipeline> {
+  if (tfPipeline) return tfPipeline;
+  if (!tfPipelinePromise) {
+    tfPipelinePromise = (async () => {
+      const attempt = (kind: "webgpu" | "wasm") =>
+        pipeline("translation", TF_MODEL, {
+          device: kind,
+          dtype: kind === "webgpu" ? "q4f16" : "q8",
+        }) as unknown as Promise<Pipeline>;
+      let device: "webgpu" | "wasm" = (await hasWebgpu()) ? "webgpu" : "wasm";
+      try {
+        tfPipeline = await attempt(device);
+      } catch (error) {
+        if (device !== "webgpu") throw error;
+        disableWebgpu();
+        device = "wasm";
+        tfPipeline = await attempt(device);
+        void syncState({ downloaded: true, device: "wasm" });
+      }
+      tfPipelineDevice = device;
+      return tfPipeline;
+    })().finally(() => {
+      tfPipelinePromise = null;
+    });
   }
-  return tfPipeline as never;
+  return tfPipelinePromise;
+}
+
+/** A one-sentence inference compiles kernels and allocates the decode state. */
+async function runWarm(instance: Pipeline): Promise<void> {
+  if (tfWarmed) return;
+  await instance("hello", { src_lang: "eng_Latn", tgt_lang: "spa_Latn", max_new_tokens: 8 });
+  tfWarmed = true;
+}
+
+async function warmTransformers(): Promise<void> {
+  if (tfWarmed) return;
+  if (!(await tfModelCached())) return;
+  if (!tfWarmPromise) {
+    tfWarmPromise = (async () => {
+      bergamot.terminate();
+      env.allowRemoteModels = true;
+      allowNetwork = false;
+      try {
+        const instance = await ensurePipeline();
+        await runWarm(instance);
+      } catch {
+        /* the first real translation reports the failure */
+      } finally {
+        env.allowRemoteModels = false;
+      }
+    })().finally(() => {
+      tfWarmPromise = null;
+    });
+  }
+  return tfWarmPromise;
 }
 
 async function downloadModel(report: Progress): Promise<void> {
@@ -650,10 +689,10 @@ async function downloadModel(report: Progress): Promise<void> {
       device: kind,
       dtype: kind === "webgpu" ? "q4f16" : "q8",
       progress_callback,
-    }) as unknown as Promise<{ dispose?: () => void }>;
+    }) as unknown as Promise<Pipeline>;
 
+  let instance: Pipeline | null = null;
   try {
-    let instance: { dispose?: () => void };
     try {
       instance = await run(device);
     } catch (error) {
@@ -662,15 +701,23 @@ async function downloadModel(report: Progress): Promise<void> {
       device = "wasm";
       instance = await run("wasm");
     }
-    instance.dispose?.();
   } finally {
     allowNetwork = false;
     env.allowRemoteModels = false;
   }
 
+  if (!instance) throw new Error("The model pipeline could not start.");
   if (!(await tfModelCached())) throw new Error("The model download did not finish.");
+
+  // Keep the pipeline loaded and run one short inference now, not on the
+  // first message the user actually wants translated.
+  tfPipeline = instance;
+  tfPipelineDevice = device;
+  tfWarmed = false;
   const bytes = [...files.values()].reduce((sum, entry) => sum + entry.total, 0);
   await syncState({ downloaded: true, device, bytes: bytes || undefined });
+  report(0.99, "Warming up");
+  await warmTransformers().catch(() => undefined);
   report(1, "Ready");
 }
 
@@ -679,10 +726,12 @@ async function translateTransformers(pair: Pair, text: string): Promise<string> 
   const from = floresCode(pair.from);
   const to = floresCode(pair.to);
   if (!from || !to) throw new Error(`NLLB has no code for ${pair.from} → ${pair.to}.`);
+  bergamot.terminate();
+  // Warm awaits the same pipeline promise, so a first message cannot race it.
+  await warmTransformers();
   // Cached files only: the fetch guard rejects anything the cache cannot serve.
   env.allowRemoteModels = true;
   allowNetwork = false;
-  bergamot.terminate();
   try {
     const instance = await ensurePipeline();
     const output = await instance(text, { src_lang: from, tgt_lang: to, max_new_tokens: 512 });
@@ -768,6 +817,9 @@ async function handle(message: Record<string, unknown>): Promise<unknown> {
     case "ts:engine:registry":
       await loadRegistry();
       return (await storeGet([DIRS_KEY]))[DIRS_KEY] ?? [];
+    case "ts:engine:warm":
+      await warmTransformers();
+      return { warm: tfWarmed };
     case "ts:engine:status":
       await verifyAll();
       return {

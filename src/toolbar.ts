@@ -10,6 +10,7 @@ export type ToolbarState = {
   barOpen: boolean;
   error?: string;
   notice?: string;
+  noticeShort?: string;
 };
 
 export type ToolbarHandlers = {
@@ -219,7 +220,7 @@ export function createToolbar(handlers: ToolbarHandlers) {
     noticeActive = Boolean(next.notice);
     if (noticeActive) {
       state.disabled = false;
-      label.textContent = "Download packs";
+      label.textContent = next.noticeShort ?? "Download packs";
       target.textContent = "";
       state.title = next.notice!;
       dot.className = "dot err";

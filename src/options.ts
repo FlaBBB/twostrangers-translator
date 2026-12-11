@@ -541,7 +541,7 @@ function renderTransformers() {
   tfDevice.textContent = `Device: ${device === "webgpu" ? "WebGPU" : "CPU (WASM)"}`;
   gpuBadge.textContent = gpu
     ? "WebGPU available."
-    : "No WebGPU detected — CPU fallback is slower.";
+    : "No WebGPU detected — CPU mode is active.";
   gpuBadge.className = `engine-note${gpu ? "" : " warn"}`;
 }
 

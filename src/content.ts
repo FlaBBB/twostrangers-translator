@@ -46,7 +46,8 @@ const bar = createBar({
     input.dispatchEvent(new Event("input", { bubbles: true }));
     input.focus();
   },
-  onVisibility() {
+  onVisibility(open) {
+    if (open && settings?.engine === "transformers") void engine.warm();
     updateToolbar();
   },
 });
@@ -66,6 +67,7 @@ const toolbar = createToolbar({
 });
 
 let chatMounted = false;
+const onChatPage = () => location.pathname.startsWith("/chat");
 let sessionActive = false;
 let mountedThread: HTMLElement | null = null;
 let nextBound = false;
@@ -79,7 +81,12 @@ function updateToolbar(error?: string) {
     setup: !settings?.onboarded,
     barOpen: bar.isOpen(),
     error,
-    notice: packsReady ? undefined : "Download packs in Settings — translation is off",
+    notice: packsReady
+      ? undefined
+      : settings?.engine === "transformers"
+        ? "Download the model in Settings — translation is off"
+        : "Download packs in Settings — translation is off",
+    noticeShort: settings?.engine === "transformers" ? "Download model" : "Download packs",
   });
 }
 
@@ -134,15 +141,23 @@ async function translateInto(
   const availability = await engine.availability(pair);
   if (availability !== "available") {
     const unavailable = availability === "unavailable";
+    const isModel = settings?.engine === "transformers";
     caption.setText(
-      unavailable ? "no language pack for this pair" : "language pack not downloaded",
+      unavailable
+        ? "no language pack for this pair"
+        : isModel
+          ? "model not downloaded"
+          : "language pack not downloaded",
       "error",
       unavailable
         ? `${pair.from} → ${pair.to} has no released Bergamot model.`
-        : `${pair.from} → ${pair.to}. Download both directions in place.`,
+        : `${pair.from} → ${pair.to}. Download it in place.`,
       unavailable
         ? { label: "Open Settings", onClick: openSettings }
-        : { label: "Download", onClick: () => void downloadForCaption(row, caption, pair) },
+        : {
+            label: isModel ? "Download model" : "Download",
+            onClick: () => void downloadForCaption(row, caption, pair),
+          },
     );
     return;
   }
@@ -307,6 +322,7 @@ function listenForSignals() {
       document.documentElement.dataset.tsCountry = signal.country ?? "";
       resetSession(signal.country);
       ensureChat();
+      if (settings?.engine === "transformers" && onChatPage()) void engine.warm();
     } else if (signal.type === "waiting" || signal.type === "next" || signal.type === "stop") {
       sessionActive = false;
       document.documentElement.dataset.tsCountry = "";
@@ -375,6 +391,7 @@ chrome.storage.onChanged.addListener((changes) => {
   if (!settingsChanged) {
     if (changes.tsDownloadedState) {
       cache.clear();
+      if (settings.engine === "transformers" && onChatPage()) void engine.warm();
       void refreshReadiness();
     }
     return;
@@ -384,6 +401,7 @@ chrome.storage.onChanged.addListener((changes) => {
     settings = next;
     engine.setKind(settings.engine);
     if (engineChanged || changes.tsDownloadedState) cache.clear();
+    if (settings.engine === "transformers" && onChatPage()) void engine.warm();
     syncToolbar();
     bar.update(true);
     await refreshReadiness();
@@ -413,6 +431,7 @@ async function init() {
     .catch(() => undefined);
 
   engine.setKind(settings.engine);
+  if (settings.engine === "transformers" && onChatPage()) void engine.warm();
   document.body.append(bar.host);
   syncToolbar();
   listenForSignals();

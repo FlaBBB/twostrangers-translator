@@ -65,6 +65,7 @@ const FORWARD = new Set([
   "ts:engine:status",
   "ts:engine:registry",
   "ts:engine:unload",
+  "ts:engine:warm",
   "ts:engine:webgpu",
 ]);
 

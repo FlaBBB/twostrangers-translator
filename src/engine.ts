@@ -26,6 +26,7 @@ export interface EngineManager extends Engine {
   device(): Promise<"webgpu" | "wasm">;
   downloaded(): Promise<DownloadedState>;
   unload(): Promise<void>;
+  warm(): Promise<void>;
 }
 
 export class PackNotDownloadedError extends Error {
@@ -245,6 +246,14 @@ export class OffscreenEngine implements EngineManager {
       /* the offscreen document may not exist yet */
     }
   }
+
+  async warm(): Promise<void> {
+    try {
+      await send<unknown>({ type: "ts:engine:warm" });
+    } catch {
+      /* warm-up is optional; the first translate will retry */
+    }
+  }
 }
 
 /* Test engine: deterministic, driven by localStorage so the E2E suite can
@@ -366,6 +375,8 @@ export class FakeEngine implements EngineManager {
   }
 
   async unload(): Promise<void> {}
+
+  async warm(): Promise<void> {}
 }
 
 /** Test mode is a page-local flag, so E2E can swap engines without touching the extension. */

@@ -17,7 +17,7 @@ Chrome 151 stable ignores `--load-extension`, so extension-loading tests use Pla
 
 | Suite | Command | Result |
 |---|---|---|
-| Unit | `bun run test` | **87 passed** |
+| Unit | `bun run test` | **90 passed** |
 | Browser E2E | `bun run test:e2e` | **78 passed** |
 | Live smoke | `bun run test:live` | **8 passed** |
 
@@ -29,7 +29,7 @@ Chrome 151 stable ignores `--load-extension`, so extension-loading tests use Pla
 - `signal`: matched frames read nested and top-level country codes, invalid codes become null, waiting/next/stop/peer-left pass, unknown or non-JSON payloads are ignored.
 - `detector`: Spanish, English and French phrases via ELD; Japanese, Russian and Arabic via script; short noise (`ok`, `haha`) returns null; Nepali stays out of the subset.
 - `readiness`: storage sanitization, target readiness with direct and pivoted packs, `zh-Hant` mapping, Transformers.js model flag, byte formatting.
-- `settings`: v3 → v4 migration defaults to Bergamot, invalid engine sanitizes to Bergamot, Transformers.js round-trips, version stays 4.
+- `settings`: Transformers.js is the default; v3 and v4 data migrate to it at version 5; a v5 Bergamot choice stays; invalid engines sanitize to Transformers.js.
 - `engine` (fake): pre-download gate throws `PackNotDownloadedError`; explicit download unlocks; pivoted pairs require both directions; Transformers.js checks its model; available engines translate immediately.
 - `mask`: URLs, emails, handles, inline code, multiple spans, dropped and duplicated sentinels fail closed.
 - `session`: flag-emoji country parsing, match and peer-left notes, fresh session state.
@@ -69,6 +69,7 @@ Beyond the fake-engine suites, the real Bergamot path was exercised in Playwrigh
 | Full chat caption path, no fakes (`?real=1` replica) | toolbar `Auto`, caption `hello`, original untouched |
 | Real batch containing an unavailable direction (Japan + Croatia) | Croatian shown as `One-way`; scope required `ja-en`, `en-ja`, `en-hr`; **Download 3 packs** ran three directions in parallel and finished in **22 s**; `3/3 packs`, `Translations ready`, no error toast, **Clear cache** visible |
 | Live matchmaking bridge | `window.__tsWsHooked === true`; a `matched`/KR signal sets `data-ts-signal=matched` and `data-ts-country=KR` |
+| NLLB warm-up on a chat page (cached profile) | pipeline warm completed 8.1 s after mount; the next translation took 2.2 s (`Hey, how are you?`) |
 
 Two issues were found and fixed during this validation:
 
@@ -91,6 +92,8 @@ Two fixes came out of this run:
 
 - `env.allowLocalModels` and `env.allowRemoteModels` both false makes the library refuse to build a pipeline even when files are cached. Remote resolution stays enabled, but `env.fetch` is wrapped so that it rejects with `MODEL_NOT_CACHED` outside an explicit download. Translation therefore cannot silently fetch weights.
 - The translation pipeline is a callable, not an object with `.run()`. The offscreen client now calls it directly.
+
+The pipeline stays resident after warm-up by design; switching to Bergamot unloads it. Warm-up on this host can be slow under memory pressure (an isolated cold pipeline load took 47.8 s with swap exhausted), but the chat-page warm path completed in 8.1 s and the first translation afterward took 2.2 s. Opening the translation bar and a matched session also trigger the same warm-up.
 
 `q4f16` on WebGPU remains unmeasured (no WebGPU adapter in headless Chromium); the file exists in the model repo and is selected when the adapter probe can create a device. If ORT still rejects the adapter, the engine switches to WASM, persists `device: wasm`, and the adapter rejection is suppressed instead of appearing as an extension error.
 

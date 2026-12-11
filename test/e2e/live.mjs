@@ -33,7 +33,7 @@ async function probeExtension() {
     check("no Cloudflare challenge", !challenged, title);
     check("chat thread found", (await page.locator("#thread").count()) === 1);
     check("extension injected the toolbar", (await page.locator(".ts-toolbar").count()) === 1);
-    await page.locator(".ts-toolbar .label", { hasText: "Download packs" }).waitFor({ timeout: 8000 });
+    await page.locator(".ts-toolbar .label", { hasText: /Download (packs|model)/ }).waitFor({ timeout: 8000 });
     check("a fresh profile offers downloads instead of translating", true);
     check("the matchmaking hook is installed", await page.evaluate(() => window.__tsWsHooked === true));
     await page.evaluate(() =>

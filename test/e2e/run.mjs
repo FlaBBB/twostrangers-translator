@@ -101,6 +101,8 @@ try {
   await gatePage.close();
 
   await setSettings({
+    version: 5,
+    engine: "bergamot",
     target: "en",
     autoTranslate: { mode: "always", countries: [] },
     onboarded: true,

@@ -4,8 +4,8 @@ Translated captions under each incoming message on [twostrangers.pages.dev](http
 
 Translation runs fully on-device through one of two local engines:
 
-- **Bergamot** (default) — small MarianNMT language packs, fast on any desktop CPU.
-- **Transformers.js** (opt-in) — NLLB-200 distilled 600M, better quality, wants WebGPU.
+- **Transformers.js** (default, recommended) — NLLB-200 distilled 600M. Better quality; runs on CPU, faster with WebGPU. A warmed pipeline after download and on every chat page makes the first translation immediate.
+- **Bergamot** (fallback) — small MarianNMT language packs for very low-end machines where NLLB is too heavy.
 
 ![Chat with translated captions](docs/chat.png)
 
@@ -52,10 +52,12 @@ bun run build          # writes dist/ (includes WASM runtimes and ort assets)
 1. Open `chrome://extensions` in Chromium/Chrome **111+** on desktop.
 2. Enable **Developer mode**.
 3. **Load unpacked** → select `dist/`.
-4. Open the extension options and download at least one language pack (Bergamot) or the NLLB model (Transformers.js).
+4. Open the extension options and download the NLLB model (default), or switch to Bergamot and download packs if NLLB is too heavy for the machine.
 5. Open [twostrangers.pages.dev/chat](https://twostrangers.pages.dev/chat).
 
 `dist/` ships ~5 MB of Bergamot WASM and ~85 MB of onnxruntime-web assets, so the unpacked folder is around 90 MB before any downloaded model.
+
+Existing v4 settings migrate to Transformers.js once; pick Bergamot in the engine list to switch back.
 
 The extension is not published to the Chrome Web Store.
 
@@ -65,7 +67,7 @@ The extension is not published to the Chrome Web Store.
 |---|---|
 | Toolbar (page, draggable) | Mounts on every page of the site. `Auto` / `On` / `Off` for this chat, open the translation bar, open settings. When packs are missing it reads **Download packs** and points at settings. Collapse it with the chevron; collapsed it shows the app icon, and both position and state are remembered. |
 | Translation bar | Your language → theirs, swap, translate, copy, insert into the composer. If the pair's pack is not downloaded it explains that and links to settings instead of starting a download. |
-| Options (icon click) | Engine choice, readiness line, caption rules that scope the packs, one-click download of both directions for every allowed pack, with progress, Clear cache, Transformers.js model manager with WebGPU badge, target language, country picker, toolbar switch. |
+| Options (icon click) | Engine choice (NLLB default, Bergamot fallback), readiness line, caption rules that scope the packs, one-click download of both directions for every allowed pack, with progress, Clear cache, Transformers.js model manager with WebGPU badge, target language, country picker, toolbar switch. |
 | Caption | `JP Hello there` — the badge shows why it translated (country, or `•` forced). Missing packs render a red notice plus **Open Settings**. |
 
 ## How it works
@@ -107,7 +109,7 @@ Pairs without English pivot through it (`ja → en → id`) and therefore need t
 
 ### Transformers.js
 
-`Xenova/nllb-200-distilled-600M` with quantized ONNX weights: `q8` on the CPU/WASM path (~912 MB in the browser cache) and `q4f16` when WebGPU is available. The probe also creates a device; if ORT still rejects the adapter, the engine switches to WASM and the adapter rejection is not surfaced as an extension error. `onnxruntime-web` files are shipped in `dist/ort/` and wired through `env.backends.onnx.wasm.wasmPaths`. The model lives in the browser's `transformers-cache`; translation verifies the cache before loading and refuses to fetch when it is missing.
+`Xenova/nllb-200-distilled-600M` with quantized ONNX weights. The pipeline is kept after download and primed with a short inference. Chat pages, a matched session, and opening the translation bar request a background warm-up, so the first real translation does not pay model setup. If the model is not cached, warm-up is a no-op. `q8` on the CPU/WASM path (~912 MB in the browser cache) and `q4f16` when WebGPU is available. The probe also creates a device; if ORT still rejects the adapter, the engine switches to WASM and the adapter rejection is not surfaced as an extension error. `onnxruntime-web` files are shipped in `dist/ort/` and wired through `env.backends.onnx.wasm.wasmPaths`. The model lives in the browser's `transformers-cache`; translation verifies the cache before loading and refuses to fetch when it is missing.
 
 ### Offscreen constraints
 
@@ -126,7 +128,7 @@ bun run test:live   # live site smoke test
 bun run test:all    # all three
 ```
 
-Current status: **87 unit, 78 browser, 8 live — all passing.** Details in [TEST-REPORT.md](TEST-REPORT.md).
+Current status: **90 unit, 78 browser, 8 live — all passing.** Details in [TEST-REPORT.md](TEST-REPORT.md).
 
 The E2E suite loads the real extension into Chromium and drives a local replica of the site (`test/site/`). A page-local `ts:fake` flag swaps in a deterministic engine, including "downloadable / not downloaded" modes for the gate. Run the replica by hand:
 

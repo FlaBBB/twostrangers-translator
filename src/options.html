@@ -47,7 +47,7 @@
         <div class="block-head">
           <div>
             <h2>Automatic captions</h2>
-            <p class="sub">When should a caption appear without asking? This also decides which language packs you need.</p>
+            <p class="sub">When should a caption appear without asking?</p>
           </div>
         </div>
         <div class="seg" role="radiogroup" aria-label="Automatic captions">
@@ -105,24 +105,24 @@
 
         <div class="engines" role="radiogroup" aria-label="Translation engine">
           <label class="engine-row">
-            <input type="radio" name="engine" value="bergamot" />
-            <div class="engine-copy">
-              <div class="engine-title">
-                <strong>Bergamot</strong>
-                <span class="pill good">Recommended</span>
-              </div>
-              <p class="sub">Fast on any CPU. Small packs, downloaded only when you need them.</p>
-            </div>
-          </label>
-          <label class="engine-row">
             <input type="radio" name="engine" value="transformers" />
             <div class="engine-copy">
               <div class="engine-title">
                 <strong>Transformers.js</strong>
-                <span class="pill">Higher quality</span>
+                <span class="pill good">Recommended · Best quality</span>
               </div>
-              <p class="sub">One universal model (~900 MB) for all 39 languages.</p>
+              <p class="sub">One universal model (~900 MB). Runs on CPU; WebGPU makes it faster.</p>
               <p id="gpuBadge" class="engine-note">Checking WebGPU…</p>
+            </div>
+          </label>
+          <label class="engine-row">
+            <input type="radio" name="engine" value="bergamot" />
+            <div class="engine-copy">
+              <div class="engine-title">
+                <strong>Bergamot</strong>
+                <span class="pill">Lightest fallback</span>
+              </div>
+              <p class="sub">Small packs for very low-end machines where NLLB is too heavy.</p>
             </div>
           </label>
         </div>

@@ -4,7 +4,7 @@ import { LANGUAGES, SUPPORTED } from "./languages";
 export type EngineKind = "bergamot" | "transformers";
 
 export type Settings = {
-  version: 4;
+  version: 5;
   engine: EngineKind;
   target: string;
   autoTranslate: AutoConfig;
@@ -19,8 +19,8 @@ export function defaultTarget(): string {
 }
 
 export const DEFAULTS: Settings = {
-  version: 4,
-  engine: "bergamot",
+  version: 5,
+  engine: "transformers",
   target: "en",
   autoTranslate: { mode: "always", countries: [] },
   showToolbar: true,
@@ -63,11 +63,20 @@ function normalizeAuto(stored: Stored["autoTranslate"]): AutoConfig {
 }
 
 export async function loadSettings(): Promise<Settings> {
-  const stored = (await chrome.storage.sync.get(DEFAULTS)) as Stored;
+  const stored = (await chrome.storage.sync.get(DEFAULTS)) as Stored & { version?: number };
   const target = stored.target && SUPPORTED.has(stored.target) ? stored.target : defaultTarget();
+  const version = typeof stored.version === "number" ? stored.version : 0;
+  // v4 and earlier shipped with Bergamot as the default; move those users to
+  // NLLB once. A v5 choice of Bergamot is explicit and stays.
+  const engine =
+    stored.engine === "transformers"
+      ? "transformers"
+      : version >= 5 && stored.engine === "bergamot"
+        ? "bergamot"
+        : "transformers";
   return {
-    version: 4,
-    engine: stored.engine === "transformers" ? "transformers" : "bergamot",
+    version: 5,
+    engine,
     target,
     autoTranslate: normalizeAuto(stored.autoTranslate),
     showToolbar: stored.showToolbar !== false,
@@ -85,8 +94,13 @@ export async function saveSettings(patch: Partial<Settings>): Promise<void> {
   const next: Settings = {
     ...current,
     ...patch,
-    engine: patch.engine === "transformers" ? "transformers" : (patch.engine ?? current.engine),
-    version: 4,
+    engine:
+      patch.engine === "transformers"
+        ? "transformers"
+        : patch.engine === "bergamot"
+          ? "bergamot"
+          : current.engine,
+    version: 5,
     autoTranslate: patch.autoTranslate
       ? normalizeAuto(patch.autoTranslate)
       : current.autoTranslate,
