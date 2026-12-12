@@ -8,12 +8,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
-- Beginner-friendly installation and first-use documentation.
-- FAQ and troubleshooting guides.
-- GitHub issue forms for bug reports and feature requests.
-- Release workflow that tests, packages, checksums, and attaches the extension ZIP to a version tag.
-- GitHub social preview artwork.
-- Changelog.
+- Beginner-friendly installation and first-use guide.
+- FAQ and troubleshooting pages.
 - Interface language selector with English, Indonesian, Spanish, Brazilian Portuguese, Japanese, Korean, Simplified Chinese, and Arabic (RTL); automatic follows the browser locale.
 - Interface and caption languages are separate settings.
 - Four-step first-run guide: welcome and setup language, reading language with a live caption preview, a download explanation with size and purpose, and a done summary.
@@ -27,11 +23,11 @@ All notable changes to this project are documented here. The format follows [Kee
 - Readiness copy now says what is missing and what to do next instead of "translation is off".
 - Caption start choices renamed **Everywhere**, **Only some countries**, and **Everywhere except some countries**.
 - The Lightweight (Bergamot) option now states its quality tradeoff: more literal wording, closer to word-for-word, with more mistakes than Recommended.
-- The toolbar uses a labelled **Translate** action and a conventional settings gear in place of the ambiguous panel and filter icons.
+- The toolbar uses a labelled **Translate** action and a settings gear in place of the ambiguous panel and filter icons.
 - The manual translator translates on Enter (Shift+Enter adds a line), has an icon-only **Swap** button between equally sized language selectors, shows full language names, and offers a shorter **Insert** action.
 - **Test translation** now reports how many milliseconds the sample took on this computer.
 - Interface and setup language changes re-render in place instead of reloading the page.
-- Larger controls, visible focus states, no pre-animation hidden content, and desktop-first layout; motion respects reduced motion.
+- Larger controls, visible focus states, and motion that respects the reduced-motion setting.
 
 ## [0.1.0] - 2026-12-11
 
